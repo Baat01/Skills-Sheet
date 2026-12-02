@@ -1,0 +1,553 @@
+import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import {
+  Image as ImageIcon,
+  Loader2,
+  Palette,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { useActiveSheet, useSheetStore } from '../../store/useSheetStore';
+import { THEME_REGISTRY, getThemeDefinition } from '../../themes/registry';
+import {
+  DEFAULT_CUSTOM_THEME_CONFIG,
+  type BackgroundFitMode,
+  type ContrastVeilTone,
+  type LayoutDensity,
+  type PaddingConfig,
+  type RuneAccent,
+  type StatsPlacement,
+} from '../../types/sheet';
+import {
+  ImageProcessingError,
+  extractFirstImageFile,
+  processCustomBackground,
+} from '../../utils/imageProcessor';
+
+const RUNE_OPTIONS: readonly {
+  value: RuneAccent;
+  label: string;
+  swatchClass: string;
+}[] = [
+  { value: 'violet', label: 'Violet', swatchClass: 'bg-purple-500' },
+  { value: 'gold', label: 'Or', swatchClass: 'bg-amber-400' },
+  { value: 'crimson', label: 'Cramoisi', swatchClass: 'bg-rose-500' },
+  { value: 'emerald', label: 'Émeraude', swatchClass: 'bg-emerald-400' },
+];
+
+const DENSITY_OPTIONS: readonly { value: LayoutDensity; label: string }[] = [
+  { value: 'comfortable', label: 'Confort' },
+  { value: 'compact', label: 'Compact' },
+  { value: 'ultra-compact', label: 'Ultra' },
+];
+
+const STATS_PLACEMENT_OPTIONS: readonly {
+  value: StatsPlacement;
+  label: string;
+}[] = [
+  { value: 'left', label: 'Gauche' },
+  { value: 'right', label: 'Droite' },
+  { value: 'bottom', label: 'Bas' },
+];
+
+const FIT_MODE_OPTIONS: readonly { value: BackgroundFitMode; label: string }[] =
+  [
+    { value: 'cover', label: 'Couvrir' },
+    { value: 'stretch', label: 'Étirer' },
+    { value: 'contain', label: 'Contenir' },
+  ];
+
+const VEIL_TONE_OPTIONS: readonly { value: ContrastVeilTone; label: string }[] =
+  [
+    { value: 'light', label: 'Voile clair (encre sombre)' },
+    { value: 'dark', label: 'Voile sombre (texte clair)' },
+  ];
+
+const PADDING_FIELDS: readonly { key: keyof PaddingConfig; label: string }[] = [
+  { key: 'top', label: 'Haut' },
+  { key: 'bottom', label: 'Bas' },
+  { key: 'left', label: 'Gauche' },
+  { key: 'right', label: 'Droite' },
+];
+
+export function ThemeEditor() {
+  const sheet = useActiveSheet();
+  const updateSheetMeta = useSheetStore((state) => state.updateSheetMeta);
+  const setTheme = useSheetStore((state) => state.setTheme);
+  const setRuneAccent = useSheetStore((state) => state.setRuneAccent);
+  const setLayoutDensity = useSheetStore((state) => state.setLayoutDensity);
+  const setStatsPlacement = useSheetStore((state) => state.setStatsPlacement);
+  const setCustomBackgroundUrl = useSheetStore(
+    (state) => state.setCustomBackgroundUrl
+  );
+  const updateCustomThemeConfig = useSheetStore(
+    (state) => state.updateCustomThemeConfig
+  );
+
+  const bgInputRef = useRef<HTMLInputElement | null>(null);
+  const [isBgDragging, setIsBgDragging] = useState(false);
+  const [isBgLoading, setIsBgLoading] = useState(false);
+  const [bgError, setBgError] = useState<string | null>(null);
+
+  const activeThemeDef = getThemeDefinition(sheet);
+  const activeAccent = sheet.runeAccent ?? 'violet';
+  const customConfig = sheet.customThemeConfig ?? DEFAULT_CUSTOM_THEME_CONFIG;
+  const overlayOpacity = customConfig.overlayOpacity ?? 20;
+  const overlayTone = customConfig.overlayTone ?? 'light';
+
+  const handleBackgroundFile = async (file: File | null) => {
+    if (!file) {
+      setBgError('Aucune image détectée.');
+      return;
+    }
+
+    setBgError(null);
+    setIsBgLoading(true);
+    try {
+      const processed = await processCustomBackground(file, {
+        maxDimension: 1920,
+        quality: 0.86,
+      });
+      setCustomBackgroundUrl(processed.dataUrl);
+    } catch (err) {
+      if (err instanceof ImageProcessingError) {
+        setBgError(err.message);
+      } else {
+        setBgError("Impossible de charger l'image de fond.");
+      }
+    } finally {
+      setIsBgLoading(false);
+    }
+  };
+
+  const handleBgInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+    if (file) {
+      void handleBackgroundFile(file);
+    }
+  };
+
+  const handleBgDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsBgDragging(false);
+    const file = extractFirstImageFile(event.dataTransfer);
+    void handleBackgroundFile(file);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Identité de la fiche */}
+      <section className="space-y-3">
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <Palette className="w-3.5 h-3.5 text-amber-400" />
+          <span>Identité &amp; Thème</span>
+        </div>
+
+        <div className="space-y-2.5">
+          <div>
+            <label
+              htmlFor="editor-character-name"
+              className="block text-[11px] font-medium text-slate-400 mb-1"
+            >
+              Nom du personnage (sélecteur interne)
+            </label>
+            <input
+              id="editor-character-name"
+              type="text"
+              value={sheet.characterName ?? ''}
+              onChange={(e) =>
+                updateSheetMeta({ characterName: e.target.value })
+              }
+              placeholder="Ex : Valkyr — Lame d'Orage"
+              className="w-full rounded-md border border-slate-800 bg-slate-950/90 px-2.5 py-1.5 text-sm text-slate-100 placeholder-slate-600 focus:border-amber-500/70 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="editor-sheet-title"
+              className="block text-[11px] font-medium text-slate-400 mb-1"
+            >
+              Titre affiché sur la fiche
+            </label>
+            <input
+              id="editor-sheet-title"
+              type="text"
+              value={sheet.sheetTitle}
+              onChange={(e) => updateSheetMeta({ sheetTitle: e.target.value })}
+              placeholder="COMPÉTENCES JDR"
+              className="w-full rounded-md border border-slate-800 bg-slate-950/90 px-2.5 py-1.5 text-sm font-display tracking-wide text-parchment-100 placeholder-slate-600 focus:border-amber-500/70 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+            />
+          </div>
+        </div>
+
+        {/* Sélecteur de thème depuis registry.ts */}
+        <div className="space-y-1.5">
+          <span className="block text-[11px] font-medium text-slate-400">
+            Thème de la fiche
+          </span>
+          <div className="grid grid-cols-1 gap-1.5">
+            {THEME_REGISTRY.map((themeDef) => {
+              const isSelected = activeThemeDef.id === themeDef.id;
+              return (
+                <button
+                  key={themeDef.id}
+                  type="button"
+                  onClick={() => setTheme(themeDef.baseTheme, themeDef.id)}
+                  className={[
+                    'w-full text-left rounded-md border px-3 py-2 transition-colors',
+                    isSelected
+                      ? 'border-amber-500/60 bg-amber-500/10 text-amber-100'
+                      : 'border-slate-800/90 bg-slate-950/60 text-slate-300 hover:border-slate-700 hover:bg-slate-900/80',
+                  ].join(' ')}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">
+                      {themeDef.name}
+                    </span>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                      {themeDef.baseTheme}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-snug text-slate-400">
+                    {themeDef.description}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Teinte des runes (affichée uniquement si le thème actif la supporte) */}
+        {activeThemeDef.supportsRuneAccent && (
+          <div className="space-y-1.5 pt-0.5">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+              <Sparkles className="w-3 h-3 text-purple-400" />
+              Teinte des runes
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {RUNE_OPTIONS.map((rune) => {
+                const isSelected = activeAccent === rune.value;
+                return (
+                  <button
+                    key={rune.value}
+                    type="button"
+                    onClick={() => setRuneAccent(rune.value)}
+                    className={[
+                      'flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors',
+                      isSelected
+                        ? 'border-amber-500/60 bg-slate-800 text-white font-medium'
+                        : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200',
+                    ].join(' ')}
+                  >
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${rune.swatchClass}`}
+                    />
+                    <span>{rune.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Densité typographique */}
+        <div className="space-y-1.5">
+          <span className="block text-[11px] font-medium text-slate-400">
+            Densité typographique
+          </span>
+          <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-800 bg-slate-950/90 p-0.5">
+            {DENSITY_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setLayoutDensity(option.value)}
+                className={[
+                  'rounded py-1.5 text-xs transition-colors',
+                  sheet.layoutDensity === option.value
+                    ? 'bg-slate-800 text-amber-200 font-medium shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200',
+                ].join(' ')}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Placement du bloc Statistiques */}
+        <div className="space-y-1.5">
+          <span className="block text-[11px] font-medium text-slate-400">
+            Position du bloc Statistiques
+          </span>
+          <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-800 bg-slate-950/90 p-0.5">
+            {STATS_PLACEMENT_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setStatsPlacement(option.value)}
+                className={[
+                  'rounded py-1.5 text-xs transition-colors',
+                  sheet.statsPlacement === option.value
+                    ? 'bg-slate-800 text-amber-200 font-medium shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200',
+                ].join(' ')}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Options spécifiques au thème Fond Personnalisé (asset-custom) */}
+      {activeThemeDef.kind === 'asset-custom' && (
+        <section className="rounded-lg border border-slate-800 bg-slate-900/50 p-3.5 space-y-3.5">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300/90">
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Réglages du fond personnalisé</span>
+          </div>
+
+          {/* Upload / aperçu image de fond */}
+          <div className="space-y-1.5">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsBgDragging(true);
+              }}
+              onDragLeave={() => setIsBgDragging(false)}
+              onDrop={handleBgDrop}
+              onClick={() => bgInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  bgInputRef.current?.click();
+                }
+              }}
+              className={[
+                'rounded-md border border-dashed p-3 cursor-pointer transition-colors flex items-center gap-3',
+                isBgDragging
+                  ? 'border-amber-400 bg-amber-500/15'
+                  : 'border-slate-700 bg-slate-950/80 hover:border-slate-500',
+              ].join(' ')}
+            >
+              {isBgLoading ? (
+                <Loader2 className="w-5 h-5 text-amber-400 animate-spin shrink-0" />
+              ) : sheet.customBackgroundUrl ? (
+                <img
+                  src={sheet.customBackgroundUrl}
+                  alt="Aperçu du fond"
+                  className="w-12 h-9 rounded object-cover border border-slate-700 shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-9 rounded bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0">
+                  <ImageIcon className="w-4 h-4 text-slate-500" />
+                </div>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-slate-200 flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="truncate">
+                    {sheet.customBackgroundUrl
+                      ? 'Remplacer le fond personnalisé'
+                      : 'Importer une image de fond'}
+                  </span>
+                </p>
+                <p className="text-[10px] text-slate-500">
+                  Clic ou glisser-déposer (PNG, JPG, WebP)
+                </p>
+              </div>
+            </div>
+
+            {sheet.customBackgroundUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBgError(null);
+                  setCustomBackgroundUrl(undefined);
+                }}
+                className="inline-flex items-center gap-1.5 text-[11px] text-rose-400 hover:text-rose-300 transition-colors"
+              >
+                <Trash2 className="w-3 h-3" />
+                Retirer l&apos;image de fond
+              </button>
+            )}
+
+            {bgError && (
+              <p role="alert" className="text-[11px] text-rose-400">
+                {bgError}
+              </p>
+            )}
+
+            <input
+              ref={bgInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleBgInputChange}
+              className="hidden"
+            />
+          </div>
+
+          {/* Mode d'ajustement */}
+          <div className="space-y-1.5">
+            <span className="block text-[11px] font-medium text-slate-400">
+              Mode d&apos;ajustement
+            </span>
+            <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-800 bg-slate-950/90 p-0.5">
+              {FIT_MODE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() =>
+                    updateCustomThemeConfig({ fitMode: option.value })
+                  }
+                  className={[
+                    'rounded py-1 text-xs transition-colors',
+                    customConfig.fitMode === option.value
+                      ? 'bg-slate-800 text-amber-200 font-medium'
+                      : 'text-slate-400 hover:text-slate-200',
+                  ].join(' ')}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Marges intérieures (padding haut / bas / gauche / droite) */}
+          <div className="space-y-2">
+            <span className="block text-[11px] font-medium text-slate-400">
+              Marges intérieures (px)
+            </span>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+              {PADDING_FIELDS.map(({ key, label }) => (
+                <label key={key} className="block space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-400">{label}</span>
+                    <span className="font-mono text-slate-300">
+                      {customConfig.padding[key]}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={160}
+                    step={4}
+                    value={customConfig.padding[key]}
+                    onChange={(e) =>
+                      updateCustomThemeConfig({
+                        padding: {
+                          ...customConfig.padding,
+                          [key]: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full accent-amber-400 cursor-pointer"
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Opacité & luminosité du fond + voile de contraste */}
+          <div className="space-y-2.5 pt-1 border-t border-slate-800/80">
+            <label className="block space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-slate-400">Opacité du fond</span>
+                <span className="font-mono text-slate-300">
+                  {customConfig.opacity}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={100}
+                step={5}
+                value={customConfig.opacity}
+                onChange={(e) =>
+                  updateCustomThemeConfig({ opacity: Number(e.target.value) })
+                }
+                className="w-full accent-amber-400 cursor-pointer"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-slate-400">Luminosité du fond</span>
+                <span className="font-mono text-slate-300">
+                  {customConfig.brightness}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={40}
+                max={160}
+                step={5}
+                value={customConfig.brightness}
+                onChange={(e) =>
+                  updateCustomThemeConfig({
+                    brightness: Number(e.target.value),
+                  })
+                }
+                className="w-full accent-amber-400 cursor-pointer"
+              />
+            </label>
+
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-medium text-slate-400">
+                Voile de contraste &amp; lisibilité
+              </span>
+              <div className="grid grid-cols-2 gap-1 rounded-md border border-slate-800 bg-slate-950/90 p-0.5">
+                {VEIL_TONE_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() =>
+                      updateCustomThemeConfig({ overlayTone: option.value })
+                    }
+                    className={[
+                      'rounded px-1.5 py-1 text-[11px] transition-colors',
+                      overlayTone === option.value
+                        ? 'bg-slate-800 text-amber-200 font-medium'
+                        : 'text-slate-400 hover:text-slate-200',
+                    ].join(' ')}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+
+              <label className="block space-y-1 pt-0.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-400">Intensité du voile</span>
+                  <span className="font-mono text-slate-300">
+                    {overlayOpacity}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={85}
+                  step={5}
+                  value={overlayOpacity}
+                  onChange={(e) =>
+                    updateCustomThemeConfig({
+                      overlayOpacity: Number(e.target.value),
+                    })
+                  }
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+            </div>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
