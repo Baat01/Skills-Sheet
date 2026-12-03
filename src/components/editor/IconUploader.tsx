@@ -17,14 +17,13 @@ import {
 } from '../../utils/imageProcessor';
 import type { LocalCapabilities } from '../../utils/localDiskSync';
 
-const LazyAiIconModal = import.meta.env.DEV
-  ? lazy(() =>
-      import('./AiIconModal').then((mod) => ({ default: mod.AiIconModal }))
-    )
-  : null;
+const LazyAiIconModal = lazy(() =>
+  import('./AiIconModal').then((mod) => ({ default: mod.AiIconModal }))
+);
 
 export interface IconUploaderProps {
   value: string | null;
+  skillId?: string;
   skillName: string;
   skillDescription?: string;
   sheetTheme?: SheetTheme;
@@ -35,6 +34,7 @@ export interface IconUploaderProps {
 
 export function IconUploader({
   value,
+  skillId,
   skillName,
   skillDescription = '',
   sheetTheme = 'grimoire',
@@ -207,19 +207,17 @@ export function IconUploader({
         />
       </div>
 
-      {/* Bouton IA discret — visible uniquement en mode serveur local dev */}
-      {import.meta.env.DEV && localCapabilities?.available && (
-        <button
-          type="button"
-          onClick={() => setIsAiModalOpen(true)}
-          title="Générer une icône par IA"
-          aria-label={`Générer une icône par IA pour ${skillName || 'la compétence'}`}
-          className="w-16 inline-flex items-center justify-center gap-1 rounded border border-purple-500/35 bg-purple-950/35 px-1.5 py-0.5 text-[10px] font-medium text-purple-200 hover:border-purple-400/70 hover:bg-purple-900/45 transition-colors"
-        >
-          <Sparkles className="w-2.5 h-2.5 text-purple-300 shrink-0" />
-          <span>IA</span>
-        </button>
-      )}
+      {/* Bouton IA — disponible en local (vite dev) ET sur le Web (BYOK) */}
+      <button
+        type="button"
+        onClick={() => setIsAiModalOpen(true)}
+        title="Générer une icône par IA"
+        aria-label={`Générer une icône par IA pour ${skillName || 'la compétence'}`}
+        className="w-16 inline-flex items-center justify-center gap-1 rounded border border-purple-500/35 bg-purple-950/35 px-1.5 py-0.5 text-[10px] font-medium text-purple-200 hover:border-purple-400/70 hover:bg-purple-900/45 transition-colors"
+      >
+        <Sparkles className="w-2.5 h-2.5 text-purple-300 shrink-0" />
+        <span>IA</span>
+      </button>
 
       {!onErrorChange && internalError && (
         <p
@@ -230,25 +228,29 @@ export function IconUploader({
         </p>
       )}
 
-      {import.meta.env.DEV &&
-        LazyAiIconModal &&
-        localCapabilities?.available &&
-        isAiModalOpen && (
-          <Suspense fallback={null}>
-            <LazyAiIconModal
-              isOpen={isAiModalOpen}
-              onClose={() => setIsAiModalOpen(false)}
-              skillName={skillName}
-              skillDescription={skillDescription}
-              sheetTheme={sheetTheme}
-              localCapabilities={localCapabilities}
-              onApplyIcon={(iconDataUrl) => {
-                reportError(null);
-                onChange(iconDataUrl);
-              }}
-            />
-          </Suspense>
-        )}
+      {isAiModalOpen && (
+        <Suspense fallback={null}>
+          <LazyAiIconModal
+            isOpen={isAiModalOpen}
+            onClose={() => setIsAiModalOpen(false)}
+            skillId={skillId}
+            skillName={skillName}
+            skillDescription={skillDescription}
+            sheetTheme={sheetTheme}
+            localCapabilities={
+              localCapabilities ?? {
+                available: false,
+                aiAvailable: false,
+                aiProvider: 'gemini',
+              }
+            }
+            onApplyIcon={(iconDataUrl) => {
+              reportError(null);
+              onChange(iconDataUrl);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

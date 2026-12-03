@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookMarked,
   Bookmark,
@@ -26,8 +26,15 @@ import type { LocalCapabilities } from '../../utils/localDiskSync';
 import { FontScaleControl } from './FontScaleControl';
 import { IconUploader } from './IconUploader';
 
+export interface SkillFocusRequest {
+  sectionId: string;
+  skillId: string;
+  nonce: number;
+}
+
 export interface SectionsEditorProps {
   localCapabilities?: LocalCapabilities;
+  focusRequest?: SkillFocusRequest | null;
 }
 
 const COLUMN_TARGET_OPTIONS: readonly {
@@ -51,7 +58,10 @@ const SECTION_ORPHAN_ALIGN_OPTIONS: readonly {
   { value: 'left', label: 'À gauche' },
 ];
 
-export function SectionsEditor({ localCapabilities }: SectionsEditorProps) {
+export function SectionsEditor({
+  localCapabilities,
+  focusRequest,
+}: SectionsEditorProps) {
   const sheet = useActiveSheet();
   const savedSkills = useSheetStore((state) => state.savedSkills);
 
@@ -104,6 +114,14 @@ export function SectionsEditor({ localCapabilities }: SectionsEditorProps) {
     string | null
   >(null);
   const [libraryQuery, setLibraryQuery] = useState('');
+  const [highlightedSkillId, setHighlightedSkillId] = useState<string | null>(
+    null
+  );
+
+  const skillCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const skillNameInputRefs = useRef<Record<string, HTMLInputElement | null>>(
+    {}
+  );
 
   // Quand on change de fiche, ouvrir automatiquement sa première section
   useEffect(() => {
@@ -112,7 +130,41 @@ export function SectionsEditor({ localCapabilities }: SectionsEditorProps) {
     setSkillIconErrors({});
     setLibraryPickerSectionId(null);
     setLibraryQuery('');
+    setHighlightedSkillId(null);
   }, [sheet.id]);
+
+  // Ouverture automatique de section, défilement fluide, surbrillance (~1,5 s) et focus depuis un clic sur le canvas
+  useEffect(() => {
+    if (!focusRequest) return;
+    const { sectionId, skillId } = focusRequest;
+
+    setOpenSections((prev) =>
+      prev[sectionId] ? prev : { ...prev, [sectionId]: true }
+    );
+    setHighlightedSkillId(skillId);
+
+    const scrollTimer = window.setTimeout(() => {
+      const cardEl = skillCardRefs.current[skillId];
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      const inputEl = skillNameInputRefs.current[skillId];
+      if (inputEl) {
+        inputEl.focus({ preventScroll: true });
+      }
+    }, 120);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedSkillId((current) =>
+        current === skillId ? null : current
+      );
+    }, 1600);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusRequest]);
 
   useEffect(() => {
     if (!recentlySavedSkillId) return;
@@ -476,20 +528,29 @@ export function SectionsEditor({ localCapabilities }: SectionsEditorProps) {
                         section.skills.map((skill, skillIndex) => {
                           const isFeatured = Boolean(skill.isFeatured);
                           const isJustSaved = recentlySavedSkillId === skill.id;
+                          const isHighlighted = highlightedSkillId === skill.id;
                           return (
                             <div
                               key={skill.id}
+                              ref={(el) => {
+                                skillCardRefs.current[skill.id] = el;
+                              }}
+                              data-editor-skill-id={skill.id}
+                              data-highlighted={isHighlighted ? 'true' : undefined}
                               className={[
-                                'rounded-md border p-2.5 space-y-2 transition-colors',
-                                isFeatured
-                                  ? 'border-amber-500/45 bg-amber-950/15'
-                                  : 'border-slate-800/90 bg-slate-950/70',
+                                'rounded-md border p-2.5 space-y-2 transition-all duration-300',
+                                isHighlighted
+                                  ? 'border-amber-400 bg-amber-500/15 ring-2 ring-amber-400/90 shadow-[0_0_22px_rgba(251,191,36,0.28)]'
+                                  : isFeatured
+                                    ? 'border-amber-500/45 bg-amber-950/15'
+                                    : 'border-slate-800/90 bg-slate-950/70',
                               ].join(' ')}
                             >
                               {/* Ligne supérieure : Icône 160x160 + Nom + Actions */}
                               <div className="flex items-start gap-2.5">
                                 <IconUploader
                                   value={skill.iconDataUrl}
+                                  skillId={skill.id}
                                   skillName={skill.name}
                                   skillDescription={skill.description}
                                   sheetTheme={sheet.theme}
@@ -509,6 +570,9 @@ export function SectionsEditor({ localCapabilities }: SectionsEditorProps) {
 
                                 <div className="min-w-0 flex-1 space-y-1.5">
                                   <input
+                                    ref={(el) => {
+                                      skillNameInputRefs.current[skill.id] = el;
+                                    }}
                                     type="text"
                                     value={skill.name}
                                     onChange={(e) =>

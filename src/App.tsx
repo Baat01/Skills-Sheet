@@ -7,7 +7,10 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { SheetCanvas } from './components/canvas/SheetCanvas';
-import { EditorPanel } from './components/editor/EditorPanel';
+import {
+  EditorPanel,
+  type EditorNavigationTarget,
+} from './components/editor/EditorPanel';
 import { useActiveSheet, useSheetStore } from './store/useSheetStore';
 import {
   fetchLocalDiskSnapshot,
@@ -26,6 +29,9 @@ function App() {
   const mergeSavedSkills = useSheetStore((state) => state.mergeSavedSkills);
 
   const [isEditorOpen, setIsEditorOpen] = useState<boolean>(true);
+  const [navTarget, setNavTarget] = useState<EditorNavigationTarget | null>(
+    null
+  );
   const [zoom, setZoom] = useState<number>(1);
   const [fitToScreen, setFitToScreen] = useState<boolean>(true);
   const [effectiveZoom, setEffectiveZoom] = useState<number>(1);
@@ -95,6 +101,27 @@ function App() {
     setEffectiveZoom(scale);
   }, []);
 
+  const handleSelectSkillFromCanvas = useCallback(
+    (sectionId: string, skillId: string) => {
+      setIsEditorOpen(true);
+      setNavTarget({
+        kind: 'skill',
+        sectionId,
+        skillId,
+        nonce: Date.now() + Math.random(),
+      });
+    },
+    []
+  );
+
+  const handleSelectStatsFromCanvas = useCallback(() => {
+    setIsEditorOpen(true);
+    setNavTarget({
+      kind: 'stats',
+      nonce: Date.now() + Math.random(),
+    });
+  }, []);
+
   const handleManualZoom = (nextZoom: number) => {
     setFitToScreen(false);
     setZoom(clampZoom(nextZoom));
@@ -116,6 +143,7 @@ function App() {
           sheetRef={sheetRef}
           localCapabilities={localCapabilities}
           onSyncFromDisk={handleSyncFromDisk}
+          navigationTarget={navTarget}
         />
       </div>
 
@@ -140,6 +168,8 @@ function App() {
           zoom={zoom}
           fitToScreen={fitToScreen}
           onEffectiveZoomChange={handleEffectiveZoomChange}
+          onSelectSkill={handleSelectSkillFromCanvas}
+          onSelectStats={handleSelectStatsFromCanvas}
           sheetRef={sheetRef}
         />
 

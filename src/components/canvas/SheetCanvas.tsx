@@ -1,16 +1,26 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { CustomAssetTheme } from '../../themes/CustomAssetTheme';
 import { GrimoireTheme } from '../../themes/GrimoireTheme';
 import { ScrollTheme } from '../../themes/ScrollTheme';
 import { SlicedAssetTheme } from '../../themes/SlicedAssetTheme';
 import { getThemeDefinition } from '../../themes/registry';
 import type { CharacterSheet } from '../../types/sheet';
+import { CanvasInteractionProvider } from './CanvasInteractionContext';
 
 export interface SheetCanvasProps {
   sheet: CharacterSheet;
   zoom: number;
   fitToScreen: boolean;
   onEffectiveZoomChange?: (effectiveZoom: number) => void;
+  onSelectSkill?: (sectionId: string, skillId: string) => void;
+  onSelectStats?: () => void;
   sheetRef?: RefObject<HTMLDivElement | null>;
 }
 
@@ -45,10 +55,17 @@ export function SheetCanvas({
   zoom,
   fitToScreen,
   onEffectiveZoomChange,
+  onSelectSkill,
+  onSelectStats,
   sheetRef,
 }: SheetCanvasProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+
+  const interactionValue = useMemo(
+    () => ({ onSelectSkill, onSelectStats }),
+    [onSelectSkill, onSelectStats]
+  );
 
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [naturalSize, setNaturalSize] = useState({ width: 1520, height: 920 });
@@ -147,7 +164,9 @@ export function SheetCanvas({
             }}
             className="w-max"
           >
-            <ThemeRenderer sheet={sheet} />
+            <CanvasInteractionProvider value={interactionValue}>
+              <ThemeRenderer sheet={sheet} />
+            </CanvasInteractionProvider>
           </div>
         </div>
       </div>

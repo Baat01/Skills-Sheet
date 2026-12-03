@@ -7,11 +7,16 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOCAL_SHEETS_DIR = path.resolve(__dirname, 'local-sheets');
+const LOCAL_ENV_PATH = path.resolve(__dirname, '.env.local');
+const AI_ICONS_DIR = path.join(LOCAL_SHEETS_DIR, 'ai-icons');
+const AI_ICONS_INDEX_PATH = path.join(AI_ICONS_DIR, '_index.json');
+const AI_USAGE_PATH = path.join(LOCAL_SHEETS_DIR, '_ai-usage.json');
 const SKILL_LIBRARY_FILENAME = '_skill-library.json';
 const MAX_BODY_BYTES = 30 * 1024 * 1024; // 30 Mo (fiches + images de référence base64)
 const LOCAL_PING_TIMEOUT_MS = 800;
 const COMFY_POLL_TIMEOUT_MS = 600_000; // 600 s pour supporter ComfyUI en mode --cpu
 const COMFY_POLL_INTERVAL_MS = 750;
+const CLOUDFLARE_DAILY_NEURONS_LIMIT = 10_000;
 const DEFAULT_CLOUDFLARE_MODEL = '@cf/black-forest-labs/flux-2-klein-9b';
 
 type LocalAiProvider =
@@ -67,6 +72,7 @@ interface AllAiConfigs {
     url: string;
     apiKey: string;
     model: string;
+    headersJson: string;
   };
 }
 
@@ -158,6 +164,7 @@ function getAllAiConfigs(mode: string): AllAiConfigs {
       ),
       apiKey: (env.LOCAL_OPENAI_API_KEY ?? '').trim(),
       model: (env.LOCAL_OPENAI_MODEL ?? '').trim(),
+      headersJson: (env.LOCAL_OPENAI_HEADERS ?? '').trim(),
     },
   };
 }
@@ -641,7 +648,7 @@ async function generateWithGemini(
   cfg: AllAiConfigs['gemini'],
   prompt: string,
   references: Array<{ mimeType: string; data: string }>
-): Promise<{ imageDataUrl: string; model: string }> {
+): Promise<GeneratedIconPayload> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
 
   const parts: Array<
@@ -701,6 +708,7 @@ async function generateWithGemini(
   }
 
   const candidateParts = payload?.candidates?.[0]?.content?.parts ?? [];
+  const rateLimit = extractRateLimitInfo(response.headers);
   for (const part of candidateParts) {
     const inline = part.inlineData;
     if (inline?.data) {
@@ -708,6 +716,7 @@ async function generateWithGemini(
       return {
         imageDataUrl: `data:${mime};base64,${inline.data}`,
         model: cfg.model,
+        rateLimit,
       };
     }
     const snakeInline = part.inline_data;
@@ -716,6 +725,7 @@ async function generateWithGemini(
       return {
         imageDataUrl: `data:${mime};base64,${snakeInline.data}`,
         model: cfg.model,
+        rateLimit,
       };
     }
   }
@@ -729,7 +739,7 @@ async function generateWithOpenAi(
   cfg: AllAiConfigs['openai'],
   prompt: string,
   references: Array<{ mimeType: string; data: string }>
-): Promise<{ imageDataUrl: string; model: string }> {
+): Promise<GeneratedIconPayload> {
   let response: Response;
 
   if (references.length > 0) {
@@ -797,10 +807,12 @@ async function generateWithOpenAi(
   }
 
   const first = payload?.data?.[0];
+  const rateLimit = extractRateLimitInfo(response.headers);
   if (first?.b64_json) {
     return {
       imageDataUrl: `data:image/png;base64,${first.b64_json}`,
       model: cfg.model,
+      rateLimit,
     };
   }
 
@@ -814,6 +826,7 @@ async function generateWithOpenAi(
       return {
         imageDataUrl: `data:${mime};base64,${buf.toString('base64')}`,
         model: cfg.model,
+        rateLimit,
       };
     }
   }
@@ -1215,6 +1228,22 @@ async function generateWithOpenAiCompatible(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
+  if (cfg.headersJson) {
+    try {
+      const parsed = JSON.parse(cfg.headersJson) as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof v === 'string' || typeof v === 'number') {
+            headers[k] = String(v);
+          }
+        }
+      }
+    } catch {
+      throw new Error(
+        'LOCAL_OPENAI_HEADERS contient un JSON invalide dans .env.local.'
+      );
+    }
+  }
   if (cfg.apiKey) {
     headers.Authorization = `Bearer ${cfg.apiKey}`;
   }
@@ -1312,7 +1341,7 @@ async function generateWithCloudflare(
     stylePreset: StylePreset;
   },
   references: Array<{ mimeType: string; data: string }>
-): Promise<{ imageDataUrl: string; model: string }> {
+): Promise<GeneratedIconPayload & { promptUsed: string }> {
   const effectiveModel =
     modelOverride && isSafeCloudflareModel(modelOverride)
       ? modelOverride
@@ -1326,17 +1355,18 @@ async function generateWithCloudflare(
 
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfg.accountId)}/ai/run/${effectiveModel}`;
   const isFlux2 = effectiveModel.toLowerCase().includes('flux-2');
+  let promptUsed = '';
 
   let response: Response;
   try {
     if (isFlux2) {
-      const prompt = buildRpgIconPrompt({
+      promptUsed = buildRpgIconPrompt({
         ...promptInput,
         referenceCount: references.length,
       });
 
       const form = new FormData();
-      form.append('prompt', prompt);
+      form.append('prompt', promptUsed);
       form.append('width', '512');
       form.append('height', '512');
       // Ne pas envoyer `steps` pour les modèles flux-2-klein (nombre d'étapes fixe à 4)
@@ -1362,7 +1392,7 @@ async function generateWithCloudflare(
         body: form,
       });
     } else {
-      const prompt = buildDiffusionPositivePrompt(promptInput);
+      promptUsed = buildDiffusionPositivePrompt(promptInput);
       response = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -1371,7 +1401,7 @@ async function generateWithCloudflare(
         },
         signal: AbortSignal.timeout(90_000),
         body: JSON.stringify({
-          prompt,
+          prompt: promptUsed,
           steps: 4,
         }),
       });
@@ -1383,6 +1413,7 @@ async function generateWithCloudflare(
   }
 
   const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+  const rateLimit = extractRateLimitInfo(response.headers);
 
   if (!response.ok) {
     let apiMsg = `HTTP ${response.status}`;
@@ -1451,6 +1482,8 @@ async function generateWithCloudflare(
     return {
       imageDataUrl: `data:${mime};base64,${buf.toString('base64')}`,
       model: effectiveModel,
+      rateLimit,
+      promptUsed,
     };
   }
 
@@ -1479,7 +1512,12 @@ async function generateWithCloudflare(
   }
 
   if (rawImage.startsWith('data:image/')) {
-    return { imageDataUrl: rawImage, model: effectiveModel };
+    return {
+      imageDataUrl: rawImage,
+      model: effectiveModel,
+      rateLimit,
+      promptUsed,
+    };
   }
 
   const cleanBase64 = rawImage.replace(/\s+/g, '');
@@ -1487,7 +1525,606 @@ async function generateWithCloudflare(
   return {
     imageDataUrl: `data:${mime};base64,${cleanBase64}`,
     model: effectiveModel,
+    rateLimit,
+    promptUsed,
   };
+}
+
+// ─── Historique persistant local-sheets/ai-icons/ & suivi crédits _ai-usage.json ───
+
+interface RateLimitInfo {
+  remaining?: string;
+  reset?: string;
+}
+
+interface GeneratedIconPayload {
+  imageDataUrl: string;
+  model: string;
+  rateLimit?: RateLimitInfo;
+}
+
+interface AiIconHistoryEntry {
+  id: string;
+  filename: string;
+  skillId?: string;
+  skillName: string;
+  prompt: string;
+  provider: LocalAiProvider;
+  model: string;
+  createdAt: string;
+}
+
+interface AiIconHistoryPublicItem extends AiIconHistoryEntry {
+  url: string;
+}
+
+interface CloudflareUsageState {
+  utcDate: string;
+  neuronsUsed: number;
+  generationsToday: number;
+  totalGenerations: number;
+  lastRateLimitRemaining?: string;
+  lastRateLimitReset?: string;
+}
+
+interface CloudCallsUsageState {
+  utcDate: string;
+  generationsToday: number;
+  totalGenerations: number;
+  lastRateLimitRemaining?: string;
+  lastRateLimitReset?: string;
+}
+
+interface AiUsageDiskData {
+  version: 1;
+  cloudflare: CloudflareUsageState;
+  gemini: CloudCallsUsageState;
+  openai: CloudCallsUsageState;
+  local: {
+    totalGenerations: number;
+  };
+}
+
+interface AiUsageSummary {
+  utcDate: string;
+  cloudflare: {
+    limit: number;
+    neuronsUsed: number;
+    neuronsRemaining: number;
+    generationsToday: number;
+    totalGenerations: number;
+    source: 'cloudflare-api' | 'estimated';
+    rateLimitRemaining?: string;
+    dashboardUrl: string;
+  };
+  gemini: {
+    generationsToday: number;
+    totalGenerations: number;
+    rateLimitRemaining?: string;
+    dashboardUrl: string;
+  };
+  openai: {
+    generationsToday: number;
+    totalGenerations: number;
+    rateLimitRemaining?: string;
+    dashboardUrl: string;
+  };
+  local: {
+    unlimited: true;
+    totalGenerations: number;
+  };
+}
+
+let cloudflareAnalyticsCache: {
+  fetchedAt: number;
+  utcDate: string;
+  accountId: string;
+  result: { neuronsUsed: number; generationsToday: number } | null;
+} | null = null;
+
+function getTodayUtcDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function extractRateLimitInfo(headers: Headers): RateLimitInfo | undefined {
+  const remaining =
+    headers.get('x-ratelimit-remaining-requests') ??
+    headers.get('x-ratelimit-remaining') ??
+    headers.get('ratelimit-remaining') ??
+    undefined;
+  const reset =
+    headers.get('x-ratelimit-reset-requests') ??
+    headers.get('x-ratelimit-reset') ??
+    headers.get('ratelimit-reset') ??
+    undefined;
+  if (!remaining && !reset) return undefined;
+  return { remaining, reset };
+}
+
+function createDefaultUsageDisk(todayUtc: string): AiUsageDiskData {
+  return {
+    version: 1,
+    cloudflare: {
+      utcDate: todayUtc,
+      neuronsUsed: 0,
+      generationsToday: 0,
+      totalGenerations: 0,
+    },
+    gemini: {
+      utcDate: todayUtc,
+      generationsToday: 0,
+      totalGenerations: 0,
+    },
+    openai: {
+      utcDate: todayUtc,
+      generationsToday: 0,
+      totalGenerations: 0,
+    },
+    local: {
+      totalGenerations: 0,
+    },
+  };
+}
+
+async function readAiUsageDisk(): Promise<AiUsageDiskData> {
+  const todayUtc = getTodayUtcDate();
+  const fallback = createDefaultUsageDisk(todayUtc);
+  try {
+    const raw = await fs.readFile(AI_USAGE_PATH, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<AiUsageDiskData>;
+    const cf = parsed.cloudflare;
+    const gem = parsed.gemini;
+    const oai = parsed.openai;
+    const loc = parsed.local;
+
+    const cfSameDay = cf?.utcDate === todayUtc;
+    const gemSameDay = gem?.utcDate === todayUtc;
+    const oaiSameDay = oai?.utcDate === todayUtc;
+
+    return {
+      version: 1,
+      cloudflare: {
+        utcDate: todayUtc,
+        neuronsUsed:
+          cfSameDay && typeof cf?.neuronsUsed === 'number'
+            ? Math.max(0, Math.round(cf.neuronsUsed))
+            : 0,
+        generationsToday:
+          cfSameDay && typeof cf?.generationsToday === 'number'
+            ? Math.max(0, Math.round(cf.generationsToday))
+            : 0,
+        totalGenerations:
+          typeof cf?.totalGenerations === 'number'
+            ? Math.max(0, Math.round(cf.totalGenerations))
+            : 0,
+        ...(cfSameDay && cf?.lastRateLimitRemaining
+          ? { lastRateLimitRemaining: cf.lastRateLimitRemaining }
+          : {}),
+        ...(cfSameDay && cf?.lastRateLimitReset
+          ? { lastRateLimitReset: cf.lastRateLimitReset }
+          : {}),
+      },
+      gemini: {
+        utcDate: todayUtc,
+        generationsToday:
+          gemSameDay && typeof gem?.generationsToday === 'number'
+            ? Math.max(0, Math.round(gem.generationsToday))
+            : 0,
+        totalGenerations:
+          typeof gem?.totalGenerations === 'number'
+            ? Math.max(0, Math.round(gem.totalGenerations))
+            : 0,
+        ...(gemSameDay && gem?.lastRateLimitRemaining
+          ? { lastRateLimitRemaining: gem.lastRateLimitRemaining }
+          : {}),
+        ...(gemSameDay && gem?.lastRateLimitReset
+          ? { lastRateLimitReset: gem.lastRateLimitReset }
+          : {}),
+      },
+      openai: {
+        utcDate: todayUtc,
+        generationsToday:
+          oaiSameDay && typeof oai?.generationsToday === 'number'
+            ? Math.max(0, Math.round(oai.generationsToday))
+            : 0,
+        totalGenerations:
+          typeof oai?.totalGenerations === 'number'
+            ? Math.max(0, Math.round(oai.totalGenerations))
+            : 0,
+        ...(oaiSameDay && oai?.lastRateLimitRemaining
+          ? { lastRateLimitRemaining: oai.lastRateLimitRemaining }
+          : {}),
+        ...(oaiSameDay && oai?.lastRateLimitReset
+          ? { lastRateLimitReset: oai.lastRateLimitReset }
+          : {}),
+      },
+      local: {
+        totalGenerations:
+          typeof loc?.totalGenerations === 'number'
+            ? Math.max(0, Math.round(loc.totalGenerations))
+            : 0,
+      },
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+async function writeAiUsageDisk(data: AiUsageDiskData): Promise<void> {
+  await fs.mkdir(LOCAL_SHEETS_DIR, { recursive: true });
+  await fs.writeFile(
+    AI_USAGE_PATH,
+    `${JSON.stringify(data, null, 2)}\n`,
+    'utf-8'
+  );
+}
+
+function estimateCloudflareNeurons(
+  model: string,
+  referenceCount: number
+): number {
+  const m = model.toLowerCase();
+  const refs = Math.max(0, Math.min(4, referenceCount));
+  if (m.includes('flux-1-schnell')) return 45;
+  if (m.includes('flux-2-klein-4b')) return 120 + refs * 40;
+  if (m.includes('flux-2-klein-9b')) return 220 + refs * 60;
+  if (m.includes('flux-2')) return 320 + refs * 80;
+  return 150;
+}
+
+async function recordGenerationUsage(params: {
+  provider: LocalAiProvider;
+  model: string;
+  referenceCount: number;
+  rateLimit?: RateLimitInfo;
+}): Promise<AiUsageDiskData> {
+  const data = await readAiUsageDisk();
+
+  if (params.provider === 'cloudflare') {
+    const cost = estimateCloudflareNeurons(
+      params.model,
+      params.referenceCount
+    );
+    data.cloudflare.neuronsUsed += cost;
+    data.cloudflare.generationsToday += 1;
+    data.cloudflare.totalGenerations += 1;
+    if (params.rateLimit?.remaining) {
+      data.cloudflare.lastRateLimitRemaining = params.rateLimit.remaining;
+    }
+    if (params.rateLimit?.reset) {
+      data.cloudflare.lastRateLimitReset = params.rateLimit.reset;
+    }
+    cloudflareAnalyticsCache = null;
+  } else if (params.provider === 'gemini') {
+    data.gemini.generationsToday += 1;
+    data.gemini.totalGenerations += 1;
+    if (params.rateLimit?.remaining) {
+      data.gemini.lastRateLimitRemaining = params.rateLimit.remaining;
+    }
+    if (params.rateLimit?.reset) {
+      data.gemini.lastRateLimitReset = params.rateLimit.reset;
+    }
+  } else if (params.provider === 'openai') {
+    data.openai.generationsToday += 1;
+    data.openai.totalGenerations += 1;
+    if (params.rateLimit?.remaining) {
+      data.openai.lastRateLimitRemaining = params.rateLimit.remaining;
+    }
+    if (params.rateLimit?.reset) {
+      data.openai.lastRateLimitReset = params.rateLimit.reset;
+    }
+  } else {
+    data.local.totalGenerations += 1;
+  }
+
+  await writeAiUsageDisk(data);
+  return data;
+}
+
+async function tryFetchCloudflareAnalytics(
+  cfg: AllAiConfigs['cloudflare']
+): Promise<{ neuronsUsed: number; generationsToday: number } | null> {
+  if (!cfg.accountId || !cfg.apiToken) return null;
+
+  const todayUtc = getTodayUtcDate();
+  if (
+    cloudflareAnalyticsCache &&
+    cloudflareAnalyticsCache.utcDate === todayUtc &&
+    cloudflareAnalyticsCache.accountId === cfg.accountId &&
+    Date.now() - cloudflareAnalyticsCache.fetchedAt < 60_000
+  ) {
+    return cloudflareAnalyticsCache.result;
+  }
+
+  try {
+    const query = `query ($accountTag: String!, $date: Date!) {
+      viewer {
+        accounts(filter: { accountTag: $accountTag }) {
+          aiInferenceAdaptiveGroups(limit: 100, filter: { date_geq: $date }) {
+            sum { totalNeurons }
+            count
+          }
+        }
+      }
+    }`;
+
+    const res = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiToken}`,
+        'Content-Type': 'application/json',
+      },
+      signal: AbortSignal.timeout(1800),
+      body: JSON.stringify({
+        query,
+        variables: { accountTag: cfg.accountId, date: todayUtc },
+      }),
+    });
+
+    if (!res.ok) {
+      cloudflareAnalyticsCache = {
+        fetchedAt: Date.now(),
+        utcDate: todayUtc,
+        accountId: cfg.accountId,
+        result: null,
+      };
+      return null;
+    }
+
+    const payload = (await res.json().catch(() => null)) as {
+      errors?: unknown[] | null;
+      data?: {
+        viewer?: {
+          accounts?: Array<{
+            aiInferenceAdaptiveGroups?: Array<{
+              sum?: { totalNeurons?: number };
+              count?: number;
+            }>;
+          }>;
+        };
+      };
+    } | null;
+
+    const groups =
+      payload?.data?.viewer?.accounts?.[0]?.aiInferenceAdaptiveGroups;
+    if (
+      (Array.isArray(payload?.errors) && payload.errors.length > 0) ||
+      !Array.isArray(groups)
+    ) {
+      cloudflareAnalyticsCache = {
+        fetchedAt: Date.now(),
+        utcDate: todayUtc,
+        accountId: cfg.accountId,
+        result: null,
+      };
+      return null;
+    }
+
+    let neuronsUsed = 0;
+    let generationsToday = 0;
+    for (const g of groups) {
+      if (typeof g.sum?.totalNeurons === 'number') {
+        neuronsUsed += g.sum.totalNeurons;
+      }
+      if (typeof g.count === 'number') {
+        generationsToday += g.count;
+      }
+    }
+
+    const result = {
+      neuronsUsed: Math.max(0, Math.round(neuronsUsed)),
+      generationsToday: Math.max(0, Math.round(generationsToday)),
+    };
+    cloudflareAnalyticsCache = {
+      fetchedAt: Date.now(),
+      utcDate: todayUtc,
+      accountId: cfg.accountId,
+      result,
+    };
+    return result;
+  } catch {
+    cloudflareAnalyticsCache = {
+      fetchedAt: Date.now(),
+      utcDate: todayUtc,
+      accountId: cfg.accountId,
+      result: null,
+    };
+    return null;
+  }
+}
+
+async function buildAiUsageSummary(
+  mode: string,
+  options?: { probeCloudflareAnalytics?: boolean }
+): Promise<AiUsageSummary> {
+  const cfg = getAllAiConfigs(mode);
+  const disk = await readAiUsageDisk();
+
+  let cfNeuronsUsed = disk.cloudflare.neuronsUsed;
+  let cfGenerationsToday = disk.cloudflare.generationsToday;
+  let cfSource: 'cloudflare-api' | 'estimated' = 'estimated';
+
+  if (options?.probeCloudflareAnalytics) {
+    const analytics = await tryFetchCloudflareAnalytics(cfg.cloudflare);
+    if (analytics) {
+      cfNeuronsUsed = analytics.neuronsUsed;
+      cfGenerationsToday = Math.max(
+        analytics.generationsToday,
+        disk.cloudflare.generationsToday
+      );
+      cfSource = 'cloudflare-api';
+    }
+  }
+
+  const cfDashboardUrl = cfg.cloudflare.accountId
+    ? `https://dash.cloudflare.com/${encodeURIComponent(cfg.cloudflare.accountId)}/ai/workers-ai`
+    : 'https://dash.cloudflare.com/?to=/:account/ai/workers-ai';
+
+  return {
+    utcDate: disk.cloudflare.utcDate,
+    cloudflare: {
+      limit: CLOUDFLARE_DAILY_NEURONS_LIMIT,
+      neuronsUsed: cfNeuronsUsed,
+      neuronsRemaining: Math.max(
+        0,
+        CLOUDFLARE_DAILY_NEURONS_LIMIT - cfNeuronsUsed
+      ),
+      generationsToday: cfGenerationsToday,
+      totalGenerations: disk.cloudflare.totalGenerations,
+      source: cfSource,
+      rateLimitRemaining: disk.cloudflare.lastRateLimitRemaining,
+      dashboardUrl: cfDashboardUrl,
+    },
+    gemini: {
+      generationsToday: disk.gemini.generationsToday,
+      totalGenerations: disk.gemini.totalGenerations,
+      rateLimitRemaining: disk.gemini.lastRateLimitRemaining,
+      dashboardUrl: 'https://aistudio.google.com/rate-limit',
+    },
+    openai: {
+      generationsToday: disk.openai.generationsToday,
+      totalGenerations: disk.openai.totalGenerations,
+      rateLimitRemaining: disk.openai.lastRateLimitRemaining,
+      dashboardUrl: 'https://platform.openai.com/usage',
+    },
+    local: {
+      unlimited: true,
+      totalGenerations: disk.local.totalGenerations,
+    },
+  };
+}
+
+async function readAiIconsIndex(): Promise<AiIconHistoryEntry[]> {
+  try {
+    const raw = await fs.readFile(AI_ICONS_INDEX_PATH, 'utf-8');
+    const parsed = JSON.parse(raw) as
+      | { items?: AiIconHistoryEntry[] }
+      | AiIconHistoryEntry[];
+    const list = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.items)
+        ? parsed.items
+        : [];
+    return list.filter(
+      (item): item is AiIconHistoryEntry =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof item.id === 'string' &&
+        typeof item.filename === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+async function writeAiIconsIndex(items: AiIconHistoryEntry[]): Promise<void> {
+  await fs.mkdir(AI_ICONS_DIR, { recursive: true });
+  await fs.writeFile(
+    AI_ICONS_INDEX_PATH,
+    `${JSON.stringify({ version: 1, items }, null, 2)}\n`,
+    'utf-8'
+  );
+}
+
+async function saveAiIconToHistoryDisk(input: {
+  imageDataUrl: string;
+  skillId?: string;
+  skillName: string;
+  prompt: string;
+  provider: LocalAiProvider;
+  model: string;
+}): Promise<AiIconHistoryPublicItem | null> {
+  const parsed = parseDataUrlImage(input.imageDataUrl);
+  if (!parsed) return null;
+
+  const ext = parsed.mimeType.includes('png')
+    ? 'png'
+    : parsed.mimeType.includes('webp')
+      ? 'webp'
+      : 'jpg';
+
+  const timestamp = Date.now();
+  const rand = Math.random().toString(36).slice(2, 6);
+  const safeSlug = sanitizeSlug(input.skillName || 'icone').slice(0, 48);
+  const filename = `${timestamp}-${safeSlug}-${rand}.${ext}`;
+  const targetPath = path.resolve(AI_ICONS_DIR, filename);
+
+  if (!targetPath.startsWith(AI_ICONS_DIR + path.sep)) {
+    return null;
+  }
+
+  await fs.mkdir(AI_ICONS_DIR, { recursive: true });
+  await fs.writeFile(targetPath, Buffer.from(parsed.data, 'base64'));
+
+  const entry: AiIconHistoryEntry = {
+    id: `ai-${timestamp.toString(36)}-${rand}`,
+    filename,
+    ...(input.skillId ? { skillId: input.skillId } : {}),
+    skillName: input.skillName.trim() || 'Icône IA',
+    prompt: input.prompt.slice(0, 1200),
+    provider: input.provider,
+    model: input.model,
+    createdAt: new Date(timestamp).toISOString(),
+  };
+
+  const existing = await readAiIconsIndex();
+  const updated = [entry, ...existing];
+  await writeAiIconsIndex(updated);
+
+  return {
+    ...entry,
+    url: `/api/ai-icons/file/${encodeURIComponent(entry.filename)}`,
+  };
+}
+
+async function listAiIconsHistory(): Promise<AiIconHistoryPublicItem[]> {
+  const entries = await readAiIconsIndex();
+  const valid: AiIconHistoryPublicItem[] = [];
+
+  for (const entry of entries) {
+    const safeName = path.basename(entry.filename);
+    if (safeName !== entry.filename || safeName.startsWith('_')) continue;
+    const fullPath = path.resolve(AI_ICONS_DIR, safeName);
+    if (!fullPath.startsWith(AI_ICONS_DIR + path.sep)) continue;
+    try {
+      await fs.access(fullPath);
+      valid.push({
+        ...entry,
+        url: `/api/ai-icons/file/${encodeURIComponent(entry.filename)}`,
+      });
+    } catch {
+      // Ignore les fichiers supprimés manuellement sur disque
+    }
+  }
+
+  valid.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return valid;
+}
+
+async function deleteAiIconHistoryEntry(id: string): Promise<boolean> {
+  const entries = await readAiIconsIndex();
+  const target = entries.find((item) => item.id === id);
+  if (!target) return false;
+
+  const safeName = path.basename(target.filename);
+  if (safeName === target.filename && !safeName.startsWith('_')) {
+    const fullPath = path.resolve(AI_ICONS_DIR, safeName);
+    if (fullPath.startsWith(AI_ICONS_DIR + path.sep)) {
+      await fs.unlink(fullPath).catch(() => {});
+    }
+  }
+
+  const remaining = entries.filter((item) => item.id !== id);
+  await writeAiIconsIndex(remaining);
+  return true;
+}
+
+function getMimeTypeFromExtension(filename: string): string {
+  const ext = path.extname(filename).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.gif') return 'image/gif';
+  return 'image/jpeg';
 }
 
 function localSheetsSyncPlugin(mode: string): Plugin {
@@ -1495,11 +2132,21 @@ function localSheetsSyncPlugin(mode: string): Plugin {
     name: 'local-sheets-dev-sync',
     apply: 'serve', // Actif uniquement pendant `vite dev`, jamais bundlé dans `dist/`
     configureServer(server) {
+      // Empêche Vite de redémarrer le serveur dev lorsqu'on enregistre .env.local depuis l'UI
+      // (toutes les variables IA sont lues dynamiquement à chaud via loadEnv() à chaque requête)
+      server.watcher.unwatch(LOCAL_ENV_PATH);
+      server.httpServer?.once('listening', () => {
+        server.watcher.unwatch(LOCAL_ENV_PATH);
+      });
+
       server.middlewares.use(async (req, res, next) => {
         const urlPath = (req.url ?? '').split('?')[0];
 
         if (
           !urlPath.startsWith('/api/local-sheets') &&
+          !urlPath.startsWith('/api/ai-icons') &&
+          !urlPath.startsWith('/api/ai-usage') &&
+          urlPath !== '/api/local-env' &&
           urlPath !== '/api/local-capabilities' &&
           urlPath !== '/api/generate-icon'
         ) {
@@ -1507,10 +2154,313 @@ function localSheetsSyncPlugin(mode: string): Plugin {
           return;
         }
 
-        // GET /api/local-capabilities : détection en direct des fournisseurs Cloud + IA locales (ping 800ms)
+        // GET /api/local-env : lit .env.local à la racine du projet (uniquement en mode vite dev local)
+        if (req.method === 'GET' && urlPath === '/api/local-env') {
+          try {
+            let rawText = '';
+            let exists = false;
+            try {
+              rawText = await fs.readFile(LOCAL_ENV_PATH, 'utf-8');
+              exists = true;
+            } catch {
+              exists = false;
+              rawText = '';
+            }
+            sendJson(res, 200, { ok: true, exists, rawText });
+          } catch (err) {
+            sendJson(res, 500, {
+              ok: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : 'Impossible de lire .env.local.',
+            });
+          }
+          return;
+        }
+
+        // POST /api/local-env : enregistre directement dans .env.local (rechargé à chaud sans redémarrer Vite)
+        if (req.method === 'POST' && urlPath === '/api/local-env') {
+          try {
+            const body = await readJsonBody(req);
+            if (
+              typeof body !== 'object' ||
+              body === null ||
+              typeof (body as { content?: unknown }).content !== 'string'
+            ) {
+              sendJson(res, 400, {
+                ok: false,
+                error: 'Champ "content" manquant.',
+              });
+              return;
+            }
+            const content = (body as { content: string }).content;
+            if (Buffer.byteLength(content, 'utf-8') > 256 * 1024) {
+              sendJson(res, 400, {
+                ok: false,
+                error: 'Fichier .env.local trop volumineux (max 256 Ko).',
+              });
+              return;
+            }
+
+            await fs.writeFile(LOCAL_ENV_PATH, content, 'utf-8');
+            cloudflareAnalyticsCache = null;
+            sendJson(res, 200, { ok: true, filename: '.env.local' });
+          } catch (err) {
+            sendJson(res, 500, {
+              ok: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : "Impossible d'écrire dans .env.local.",
+            });
+          }
+          return;
+        }
+
+        // GET /api/local-capabilities : détection en direct des fournisseurs Cloud + IA locales + résumé quotas
         if (req.method === 'GET' && urlPath === '/api/local-capabilities') {
-          const caps = await detectAllCapabilities(mode, { liveProbe: true });
-          sendJson(res, 200, caps);
+          const [caps, aiUsage] = await Promise.all([
+            detectAllCapabilities(mode, { liveProbe: true }),
+            buildAiUsageSummary(mode, { probeCloudflareAnalytics: true }),
+          ]);
+          sendJson(res, 200, { ...caps, aiUsage });
+          return;
+        }
+
+        // GET /api/ai-usage : suivi des quotas / crédits IA
+        if (req.method === 'GET' && urlPath === '/api/ai-usage') {
+          try {
+            const usage = await buildAiUsageSummary(mode, {
+              probeCloudflareAnalytics: true,
+            });
+            sendJson(res, 200, { ok: true, usage });
+          } catch (err) {
+            sendJson(res, 500, {
+              ok: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : "Impossible de lire le suivi d'utilisation IA.",
+            });
+          }
+          return;
+        }
+
+        // POST /api/ai-usage/reset : remise à zéro ou calibration manuelle du compteur estimé
+        if (req.method === 'POST' && urlPath === '/api/ai-usage/reset') {
+          try {
+            const body = await readJsonBody(req);
+            const payload =
+              typeof body === 'object' && body !== null
+                ? (body as { provider?: unknown; neuronsUsed?: unknown })
+                : {};
+            const targetProvider =
+              typeof payload.provider === 'string'
+                ? payload.provider.trim().toLowerCase()
+                : 'all';
+
+            const data = await readAiUsageDisk();
+            const todayUtc = getTodayUtcDate();
+
+            if (
+              targetProvider === 'cloudflare' ||
+              targetProvider === 'all'
+            ) {
+              const calibrated =
+                typeof payload.neuronsUsed === 'number' &&
+                Number.isFinite(payload.neuronsUsed)
+                  ? Math.max(
+                      0,
+                      Math.min(
+                        CLOUDFLARE_DAILY_NEURONS_LIMIT,
+                        Math.round(payload.neuronsUsed)
+                      )
+                    )
+                  : 0;
+              data.cloudflare.utcDate = todayUtc;
+              data.cloudflare.neuronsUsed = calibrated;
+              if (calibrated === 0) {
+                data.cloudflare.generationsToday = 0;
+              }
+              cloudflareAnalyticsCache = null;
+            }
+            if (targetProvider === 'gemini' || targetProvider === 'all') {
+              data.gemini.utcDate = todayUtc;
+              data.gemini.generationsToday = 0;
+            }
+            if (targetProvider === 'openai' || targetProvider === 'all') {
+              data.openai.utcDate = todayUtc;
+              data.openai.generationsToday = 0;
+            }
+
+            await writeAiUsageDisk(data);
+            const usage = await buildAiUsageSummary(mode, {
+              probeCloudflareAnalytics: false,
+            });
+            sendJson(res, 200, { ok: true, usage });
+          } catch (err) {
+            sendJson(res, 500, {
+              ok: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : 'Impossible de réinitialiser le compteur IA.',
+            });
+          }
+          return;
+        }
+
+        // GET /api/ai-icons : liste des icônes générées sauvegardées dans local-sheets/ai-icons/
+        if (req.method === 'GET' && urlPath === '/api/ai-icons') {
+          try {
+            const items = await listAiIconsHistory();
+            sendJson(res, 200, { ok: true, items });
+          } catch (err) {
+            sendJson(res, 500, {
+              ok: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : "Impossible de lire l'historique des icônes IA.",
+            });
+          }
+          return;
+        }
+
+        // POST /api/ai-icons : enregistre une image dans local-sheets/ai-icons/ + _index.json
+        if (req.method === 'POST' && urlPath === '/api/ai-icons') {
+          try {
+            const body = await readJsonBody(req);
+            if (typeof body !== 'object' || body === null) {
+              sendJson(res, 400, { ok: false, error: 'Payload JSON invalide.' });
+              return;
+            }
+            const input = body as {
+              imageDataUrl?: unknown;
+              skillId?: unknown;
+              skillName?: unknown;
+              prompt?: unknown;
+              provider?: unknown;
+              model?: unknown;
+            };
+            if (typeof input.imageDataUrl !== 'string') {
+              sendJson(res, 400, {
+                ok: false,
+                error: 'Champ "imageDataUrl" manquant.',
+              });
+              return;
+            }
+            const item = await saveAiIconToHistoryDisk({
+              imageDataUrl: input.imageDataUrl,
+              skillId:
+                typeof input.skillId === 'string' && input.skillId.trim()
+                  ? input.skillId.trim()
+                  : undefined,
+              skillName:
+                typeof input.skillName === 'string' && input.skillName.trim()
+                  ? input.skillName.trim()
+                  : 'Icône IA',
+              prompt: typeof input.prompt === 'string' ? input.prompt : '',
+              provider: parseProviderId(input.provider) ?? 'cloudflare',
+              model:
+                typeof input.model === 'string' && input.model.trim()
+                  ? input.model.trim()
+                  : 'custom',
+            });
+            if (!item) {
+              sendJson(res, 400, {
+                ok: false,
+                error: 'Image DataURL invalide ou non supportée.',
+              });
+              return;
+            }
+            sendJson(res, 200, { ok: true, item });
+          } catch (err) {
+            sendJson(res, 500, {
+              ok: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : "Impossible d'enregistrer l'icône dans l'historique.",
+            });
+          }
+          return;
+        }
+
+        // GET /api/ai-icons/file/<filename> : sert l'image originale en bloquant tout path traversal
+        if (req.method === 'GET' && urlPath.startsWith('/api/ai-icons/file/')) {
+          try {
+            const rawSegment = urlPath.slice('/api/ai-icons/file/'.length);
+            const decoded = decodeURIComponent(rawSegment);
+            const safeName = path.basename(decoded);
+
+            if (
+              !safeName ||
+              safeName !== decoded ||
+              safeName.startsWith('_') ||
+              safeName.includes('..') ||
+              decoded.includes('/') ||
+              decoded.includes('\\')
+            ) {
+              sendJson(res, 400, {
+                ok: false,
+                error: 'Nom de fichier image non autorisé.',
+              });
+              return;
+            }
+
+            const fullPath = path.resolve(AI_ICONS_DIR, safeName);
+            if (!fullPath.startsWith(AI_ICONS_DIR + path.sep)) {
+              sendJson(res, 400, {
+                ok: false,
+                error: 'Accès fichier refusé.',
+              });
+              return;
+            }
+
+            const data = await fs.readFile(fullPath);
+            res.statusCode = 200;
+            res.setHeader('Content-Type', getMimeTypeFromExtension(safeName));
+            res.setHeader('Cache-Control', 'no-store');
+            res.end(data);
+          } catch {
+            sendJson(res, 404, {
+              ok: false,
+              error: 'Image introuvable dans local-sheets/ai-icons/.',
+            });
+          }
+          return;
+        }
+
+        // DELETE /api/ai-icons/<id> : supprime le fichier image et son entrée de _index.json
+        if (req.method === 'DELETE' && urlPath.startsWith('/api/ai-icons/')) {
+          try {
+            const idSegment = decodeURIComponent(
+              urlPath.slice('/api/ai-icons/'.length)
+            ).trim();
+            if (!idSegment || idSegment.includes('/')) {
+              sendJson(res, 400, { ok: false, error: 'Identifiant invalide.' });
+              return;
+            }
+            const deleted = await deleteAiIconHistoryEntry(idSegment);
+            if (!deleted) {
+              sendJson(res, 404, {
+                ok: false,
+                error: "Entrée d'historique introuvable.",
+              });
+              return;
+            }
+            sendJson(res, 200, { ok: true, id: idSegment });
+          } catch (err) {
+            sendJson(res, 500, {
+              ok: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : "Impossible de supprimer l'image de l'historique.",
+            });
+          }
           return;
         }
 
@@ -1722,6 +2672,7 @@ function localSheetsSyncPlugin(mode: string): Plugin {
             const input = body as {
               provider?: unknown;
               model?: unknown;
+              skillId?: unknown;
               skillName?: unknown;
               rawText?: unknown;
               instructions?: unknown;
@@ -1735,6 +2686,10 @@ function localSheetsSyncPlugin(mode: string): Plugin {
             const requestedModel =
               typeof input.model === 'string' && input.model.trim().length > 0
                 ? input.model.trim()
+                : undefined;
+            const skillId =
+              typeof input.skillId === 'string' && input.skillId.trim().length > 0
+                ? input.skillId.trim()
                 : undefined;
 
             if (
@@ -1813,35 +2768,46 @@ function localSheetsSyncPlugin(mode: string): Plugin {
               }
             }
 
-            let result: { imageDataUrl: string; model: string };
+            let result: GeneratedIconPayload;
+            let promptUsed = '';
 
             if (selectedProvider === 'cloudflare') {
-              result = await generateWithCloudflare(
+              const cfRes = await generateWithCloudflare(
                 cfg.cloudflare,
                 requestedModel,
                 { skillName, rawText, instructions, stylePreset },
                 parsedRefs
               );
+              result = cfRes;
+              promptUsed = cfRes.promptUsed;
             } else if (selectedProvider === 'gemini') {
-              const prompt = buildRpgIconPrompt({
+              promptUsed = buildRpgIconPrompt({
                 skillName,
                 rawText,
                 instructions,
                 stylePreset,
                 referenceCount: parsedRefs.length,
               });
-              result = await generateWithGemini(cfg.gemini, prompt, parsedRefs);
+              result = await generateWithGemini(
+                cfg.gemini,
+                promptUsed,
+                parsedRefs
+              );
             } else if (selectedProvider === 'openai') {
-              const prompt = buildRpgIconPrompt({
+              promptUsed = buildRpgIconPrompt({
                 skillName,
                 rawText,
                 instructions,
                 stylePreset,
                 referenceCount: parsedRefs.length,
               });
-              result = await generateWithOpenAi(cfg.openai, prompt, parsedRefs);
+              result = await generateWithOpenAi(
+                cfg.openai,
+                promptUsed,
+                parsedRefs
+              );
             } else if (selectedProvider === 'sd-webui') {
-              const positivePrompt = buildDiffusionPositivePrompt({
+              promptUsed = buildDiffusionPositivePrompt({
                 skillName,
                 rawText,
                 instructions,
@@ -1849,19 +2815,19 @@ function localSheetsSyncPlugin(mode: string): Plugin {
               });
               result = await generateWithSdWebui(
                 cfg.sdWebui,
-                positivePrompt,
+                promptUsed,
                 parsedRefs
               );
             } else if (selectedProvider === 'comfyui') {
-              const positivePrompt = buildDiffusionPositivePrompt({
+              promptUsed = buildDiffusionPositivePrompt({
                 skillName,
                 rawText,
                 instructions,
                 stylePreset,
               });
-              result = await generateWithComfyUi(cfg.comfyui, positivePrompt);
+              result = await generateWithComfyUi(cfg.comfyui, promptUsed);
             } else {
-              const positivePrompt = buildDiffusionPositivePrompt({
+              promptUsed = buildDiffusionPositivePrompt({
                 skillName,
                 rawText,
                 instructions,
@@ -1869,15 +2835,38 @@ function localSheetsSyncPlugin(mode: string): Plugin {
               });
               result = await generateWithOpenAiCompatible(
                 cfg.openaiCompatible,
-                positivePrompt
+                promptUsed
               );
             }
+
+            // Enregistrement automatique dans local-sheets/ai-icons/ et suivi des quotas dans _ai-usage.json
+            const historyItem = await saveAiIconToHistoryDisk({
+              imageDataUrl: result.imageDataUrl,
+              skillId,
+              skillName: skillName || rawText.split('\n')[0] || 'Icône IA',
+              prompt: promptUsed,
+              provider: selectedProvider,
+              model: result.model,
+            }).catch(() => null);
+
+            await recordGenerationUsage({
+              provider: selectedProvider,
+              model: result.model,
+              referenceCount: parsedRefs.length,
+              rateLimit: result.rateLimit,
+            }).catch(() => {});
+
+            const usage = await buildAiUsageSummary(mode, {
+              probeCloudflareAnalytics: false,
+            }).catch(() => undefined);
 
             sendJson(res, 200, {
               ok: true,
               imageDataUrl: result.imageDataUrl,
               provider: selectedProvider,
               model: result.model,
+              historyItem,
+              usage,
             });
           } catch (err) {
             sendJson(res, 500, {
@@ -1899,5 +2888,10 @@ function localSheetsSyncPlugin(mode: string): Plugin {
 
 export default defineConfig(({ mode }) => ({
   base: './',
+  server: {
+    watch: {
+      ignored: ['**/.env.local', '**/local-sheets/**'],
+    },
+  },
   plugins: [react(), localSheetsSyncPlugin(mode)],
 }));

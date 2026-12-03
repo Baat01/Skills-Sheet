@@ -8,6 +8,7 @@ import {
   type LayoutDensity,
   type Skill,
 } from '../../types/sheet';
+import { useCanvasInteraction } from './CanvasInteractionContext';
 
 export type SkillCardVariant = 'grimoire' | 'scroll' | 'neutral';
 
@@ -210,6 +211,8 @@ export function SkillCard({
   const setSkillDescFontScale = useSheetStore(
     (state) => state.setSkillDescFontScale
   );
+  const { onSelectSkill } = useCanvasInteraction();
+  const isInteractive = Boolean(sectionId && onSelectSkill);
 
   const tokens = DENSITY_TOKENS[density];
   const isFeatured = Boolean(skill.isFeatured);
@@ -258,8 +261,21 @@ export function SkillCard({
   return (
     <article
       style={style}
+      data-skill-id={skill.id}
+      data-section-id={sectionId}
+      onClick={
+        isInteractive && sectionId && onSelectSkill
+          ? () => onSelectSkill(sectionId, skill.id)
+          : undefined
+      }
+      title={
+        isInteractive
+          ? `Cliquer pour éditer « ${skill.name || 'cette compétence'} »`
+          : undefined
+      }
       className={[
         'relative group/skill grid grid-cols-[auto_minmax(0,1fr)] items-start rounded-[4px]',
+        isInteractive ? 'cursor-pointer' : '',
         isFeatured ? tokens.featuredGapClass : tokens.gapClass,
         isFeatured ? tokens.featuredPaddingClass : '',
         className,
@@ -267,12 +283,29 @@ export function SkillCard({
         .filter(Boolean)
         .join(' ')}
     >
+      {/* Léger contour de survol cliquable — strictement exclu de l'export PNG */}
+      {isInteractive && (
+        <div
+          data-export-ignore="true"
+          aria-hidden="true"
+          className={[
+            'pointer-events-none absolute -inset-1 rounded-[6px] opacity-0 transition-opacity duration-150',
+            'group-hover/skill:opacity-100',
+            textTone === 'light'
+              ? 'ring-1 ring-amber-300/45 bg-amber-200/[0.06]'
+              : 'ring-1 ring-amber-700/40 bg-amber-600/[0.06]',
+          ].join(' ')}
+        />
+      )}
+
       {/* Mini-pilule flottante d'édition rapide au survol (Titre + Texte) — exclue de l'export PNG */}
       {sectionId && (
         <div
           data-export-ignore="true"
           role="group"
           aria-label={`Taille de police de ${skill.name}`}
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           className={[
             'absolute -top-3 right-0 z-30 flex flex-col gap-0.5 rounded-md',
             'border border-slate-700/90 bg-slate-950/95 px-1.5 py-1 shadow-xl',

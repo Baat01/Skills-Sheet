@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { LayoutDensity, OrphanAlign, StatItem } from '../../types/sheet';
+import { useCanvasInteraction } from './CanvasInteractionContext';
 
 export interface StatsBlockProps {
   title: string;
@@ -59,6 +60,9 @@ export function StatsBlock({
   textTone = 'dark',
   className = '',
 }: StatsBlockProps) {
+  const { onSelectStats } = useCanvasInteraction();
+  const isInteractive = Boolean(onSelectStats);
+
   if (stats.length === 0) {
     return null;
   }
@@ -91,14 +95,30 @@ export function StatsBlock({
 
   return (
     <section
+      onClick={isInteractive && onSelectStats ? () => onSelectStats() : undefined}
+      title={isInteractive ? 'Cliquer pour éditer les statistiques' : undefined}
       className={[
-        'w-full flex flex-col',
+        'relative group/stats w-full flex flex-col rounded-[6px]',
+        isInteractive ? 'cursor-pointer' : '',
         align === 'center' ? 'items-center' : 'items-start',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
+      {isInteractive && (
+        <div
+          data-export-ignore="true"
+          aria-hidden="true"
+          className={[
+            'pointer-events-none absolute -inset-1.5 rounded-[6px] opacity-0 transition-opacity duration-150',
+            'group-hover/stats:opacity-100',
+            textTone === 'light'
+              ? 'ring-1 ring-amber-300/45 bg-amber-200/[0.05]'
+              : 'ring-1 ring-amber-700/40 bg-amber-600/[0.05]',
+          ].join(' ')}
+        />
+      )}
       <h2
         className={[
           'font-display font-small-caps font-semibold tracking-[0.04em] whitespace-nowrap',

@@ -38,8 +38,8 @@ Le projet est conçu pour séparer strictement les fonctionnalités publiques de
 | Fiche modèle par défaut | **Valkyr** uniquement (aucune donnée privée) | **Valkyr** + chargement auto de `local-sheets/*.json` |
 | Stockage des fiches | `localStorage` du navigateur + Export/Import JSON | `localStorage` **+** synchro disque dans `local-sheets/` |
 | Dossiers privés ignorés par Git | Jamais inclus dans `dist/` | `local-sheets/`, `docs/references/`, `.env.local` |
-| Générateur d'icônes IA | **Totalement absent du bundle `dist/`** (tree-shaken) | Activé sur chaque carte compétence (Cloud **ou** IA locale) |
-| Clés API & URLs locales | Aucune variable sensible exposée côté client | Lues côté serveur Vite uniquement (sans préfixe `VITE_`) |
+| Générateur d'icônes IA | **Disponible en BYOK 100 % client** (vos propres clés / `.env.local` + historique **IndexedDB**) | Relais local Vite + historique disque `local-sheets/ai-icons/` + édition directe `.env.local` |
+| Clés API & secrets | **Zéro clé dans `dist/`** — chaque utilisateur charge ses clés uniquement dans son navigateur | Lues côté serveur Vite depuis `.env.local` (sans préfixe `VITE_`) |
 
 ---
 
@@ -82,8 +82,8 @@ Le dépôt inclut `base: './'` dans [`vite.config.ts`](vite.config.ts) et le wor
 
 ## 4. Guide Complet des Clés API & Modèles de Génération d'Images
 
-> Le générateur d'icônes IA est disponible **uniquement en mode local (`npm run dev`)**. Copiez [`.env.example`](.env.example) en `.env.local` à la racine du projet : ce fichier est listé dans `.gitignore` et **ne doit jamais être commité**.  
-> **Important** : ne préfixez jamais ces variables par `VITE_` afin qu'elles restent strictement côté serveur Node local.
+> Le générateur d'icônes IA fonctionne **en mode local (`npm run dev`)** via `.env.local` **et directement sur GitHub Pages (mode Web BYOK)** : vos clés restent strictement sur votre machine et ne sont jamais incluses dans `dist/` ni transmises à un serveur tiers de l'application.  
+> **Important** : en local, copiez [`.env.example`](.env.example) en `.env.local` (ignoré par Git) et **ne préfixez jamais ces variables par `VITE_`**.
 
 ### Comment obtenir vos clés API Cloud
 
@@ -225,4 +225,69 @@ AI_PROVIDER=openai-compatible
 LOCAL_OPENAI_URL=http://127.0.0.1:8080/v1
 LOCAL_OPENAI_API_KEY=
 LOCAL_OPENAI_MODEL=sdxl
+# Optionnel : en-têtes JSON supplémentaires
+LOCAL_OPENAI_HEADERS=
 ```
+
+---
+
+## 6. Utiliser n'importe quelle IA sur la version Web (BYOK & `.env.local`)
+
+La version déployée sur **GitHub Pages** fonctionne en mode **BYOK (Bring Your Own Key)** 100 % côté client : aucune clé API personnelle n'est embarquée dans le site et aucune donnée ne transite par un serveur intermédiaire de l'application.
+
+### Importer, modifier et enregistrer son `.env.local` en toute sécurité
+1. Cliquez sur le bouton **IA** d'une compétence puis ouvrez l'onglet **Config / .env** (ou l'icône engrenage en haut à droite).
+2. Cliquez sur **Charger un `.env.local`** (ou glissez-déposez votre fichier directement dans la zone). Le fichier est parsé **localement en mémoire** dans votre navigateur.
+3. Modifiez librement vos clés, vos noms de modèles (champs libres pour tester n'importe quel nouveau modèle), vos URLs ou vos en-têtes JSON personnalisés, puis cliquez sur **Tester la connexion** (sans consommer de génération d'image).
+4. Choisissez votre niveau de persistance :
+   - **Session RAM (`sessionStorage`, par défaut)** : vos clés sont effacées dès la fermeture de l'onglet (le plus sécurisé).
+   - **Mémoriser (`localStorage`)** : conservé uniquement sur votre appareil. Un bouton rouge **Effacer toutes les clés** permet de tout purger en un clic.
+5. Cliquez sur **Enregistrer / Réécrire `.env.local`** :
+   - Sur **Chrome / Edge** (File System Access API), le fichier ouvert est réécrit directement sur votre disque en conservant vos commentaires.
+   - Sur **Firefox / Safari**, un fichier `.env.local` mis à jour est téléchargé localement.
+   - En mode **Historique**, les icônes HD (`512×512`) générées depuis GitHub Pages sont archivées dans la base **IndexedDB** locale de votre navigateur.
+
+### Connecter Forge / Automatic1111 ou ComfyUI local depuis GitHub Pages (flags CORS)
+Un navigateur bloque par défaut les requêtes d'un site HTTPS (GitHub Pages) vers `http://127.0.0.1` tant que votre serveur local n'autorise pas CORS. Ajoutez simplement le flag officiel au lancement :
+
+- **Stable Diffusion WebUI Forge / Automatic1111** (dans `webui-user.bat` sur Windows ou `webui-user.sh` sur Linux/macOS) :
+  ```bat
+  set COMMANDLINE_ARGS=--api --cors-allow-origins=*
+  ```
+- **ComfyUI** :
+  ```bash
+  python main.py --enable-cors-header
+  ```
+
+### Utiliser Cloudflare Workers AI (FLUX.2 Gratuit) depuis GitHub Pages
+En mode local (`npm run dev`), le middleware Vite relaie directement vos requêtes vers Cloudflare sans aucune configuration supplémentaire.  
+Sur **GitHub Pages**, `api.cloudflare.com` refuse les requêtes directes navigateur (CORS). Pour utiliser votre quota gratuit Cloudflare (10 000 Neurons/jour) depuis le Web, déployez ce mini **Cloudflare Worker** gratuit (Dashboard Cloudflare → **Workers & Pages → Create Worker**), puis collez son URL (`https://mon-proxy.mon-compte.workers.dev`) dans `CLOUDFLARE_PROXY_URL` :
+
+```js
+export default {
+  async fetch(request) {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    };
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    const url = new URL(request.url);
+    const accountId = url.searchParams.get('accountId');
+    const model = url.searchParams.get('model') || '@cf/black-forest-labs/flux-2-klein-9b';
+    if (!accountId || !/^@cf\/[a-zA-Z0-9._/-]+$/.test(model)) {
+      return new Response(JSON.stringify({ error: 'accountId ou model invalide' }), { status: 400, headers: { ...cors, 'Content-Type': 'application/json' } });
+    }
+    const headers = new Headers({ Authorization: request.headers.get('Authorization') || '' });
+    const ct = request.headers.get('Content-Type');
+    if (ct) headers.set('Content-Type', ct);
+    const upstream = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`, {
+      method: 'POST', headers, body: request.body,
+    });
+    const respHeaders = new Headers(upstream.headers);
+    Object.entries(cors).forEach(([k, v]) => respHeaders.set(k, v));
+    return new Response(upstream.body, { status: upstream.status, headers: respHeaders });
+  },
+};
+```
+

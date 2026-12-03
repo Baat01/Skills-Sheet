@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   ChevronDown,
@@ -7,7 +8,11 @@ import {
 } from 'lucide-react';
 import { useActiveSheet, useSheetStore } from '../../store/useSheetStore';
 
-export function StatsEditor() {
+export interface StatsEditorProps {
+  focusNonce?: number;
+}
+
+export function StatsEditor({ focusNonce }: StatsEditorProps) {
   const sheet = useActiveSheet();
   const setStatsTitle = useSheetStore((state) => state.setStatsTitle);
   const addStat = useSheetStore((state) => state.addStat);
@@ -15,8 +20,40 @@ export function StatsEditor() {
   const deleteStat = useSheetStore((state) => state.deleteStat);
   const reorderStat = useSheetStore((state) => state.reorderStat);
 
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const [isHighlighted, setIsHighlighted] = useState(false);
+
+  useEffect(() => {
+    if (!focusNonce) return;
+    setIsHighlighted(true);
+    const scrollTimer = window.setTimeout(() => {
+      sectionRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+      titleInputRef.current?.focus({ preventScroll: true });
+    }, 60);
+    const clearTimer = window.setTimeout(() => {
+      setIsHighlighted(false);
+    }, 1600);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusNonce]);
+
   return (
-    <section className="space-y-3 pt-4 border-t border-slate-800/80">
+    <section
+      ref={sectionRef}
+      data-stats-editor="true"
+      className={[
+        'space-y-3 pt-4 border-t border-slate-800/80 rounded-lg transition-all duration-300',
+        isHighlighted
+          ? 'ring-2 ring-amber-400/85 bg-amber-500/10 px-2.5 pb-2.5 shadow-[0_0_20px_rgba(251,191,36,0.22)]'
+          : '',
+      ].join(' ')}
+    >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
           <BarChart3 className="w-3.5 h-3.5 text-amber-400" />
@@ -35,6 +72,7 @@ export function StatsEditor() {
           Titre du bloc
         </label>
         <input
+          ref={titleInputRef}
           id="editor-stats-title"
           type="text"
           value={sheet.statsTitle}

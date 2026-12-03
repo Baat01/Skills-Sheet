@@ -55,11 +55,16 @@ import { ThemeEditor } from './ThemeEditor';
 
 export type EditorTab = 'appearance' | 'sections';
 
+export type EditorNavigationTarget =
+  | { kind: 'skill'; sectionId: string; skillId: string; nonce: number }
+  | { kind: 'stats'; nonce: number };
+
 export interface EditorPanelProps {
   onCollapse: () => void;
   sheetRef: RefObject<HTMLDivElement | null>;
   localCapabilities: LocalCapabilities;
   onSyncFromDisk: () => Promise<{ sheetsCount: number; skillsCount: number }>;
+  navigationTarget?: EditorNavigationTarget | null;
 }
 
 const PIXEL_RATIO_OPTIONS: readonly ExportPixelRatio[] = [1, 2, 3];
@@ -74,6 +79,7 @@ export function EditorPanel({
   sheetRef,
   localCapabilities,
   onSyncFromDisk,
+  navigationTarget,
 }: EditorPanelProps) {
   const isLocalDiskAvailable = import.meta.env.DEV && localCapabilities.available;
   const sheet = useActiveSheet();
@@ -109,6 +115,16 @@ export function EditorPanel({
   useEffect(() => {
     setConfirmDeleteId(null);
   }, [sheet.id]);
+
+  // Bascule automatique d'onglet lorsqu'on clique sur une compétence ou les stats sur le canvas
+  useEffect(() => {
+    if (!navigationTarget) return;
+    if (navigationTarget.kind === 'skill') {
+      setActiveTab('sections');
+    } else if (navigationTarget.kind === 'stats') {
+      setActiveTab('appearance');
+    }
+  }, [navigationTarget]);
 
   useEffect(() => {
     if (!confirmDeleteId) return;
@@ -494,10 +510,21 @@ export function EditorPanel({
           {activeTab === 'appearance' ? (
             <div className="space-y-5">
               <ThemeEditor />
-              <StatsEditor />
+              <StatsEditor
+                focusNonce={
+                  navigationTarget?.kind === 'stats'
+                    ? navigationTarget.nonce
+                    : undefined
+                }
+              />
             </div>
           ) : (
-            <SectionsEditor localCapabilities={localCapabilities} />
+            <SectionsEditor
+              localCapabilities={localCapabilities}
+              focusRequest={
+                navigationTarget?.kind === 'skill' ? navigationTarget : null
+              }
+            />
           )}
         </div>
 
