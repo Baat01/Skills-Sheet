@@ -88,6 +88,12 @@ const PROVIDER_DISPLAY_META: Record<
     supportsReferences: 'native' | 'img2img' | 'none';
   }
 > = {
+  cloudflare: {
+    label: 'Cloudflare (FLUX.2 Gratuit)',
+    shortLabel: 'Cloudflare (FLUX.2 Gratuit)',
+    kind: 'cloud',
+    supportsReferences: 'native',
+  },
   gemini: {
     label: 'Gemini',
     shortLabel: 'Gemini',
@@ -120,7 +126,39 @@ const PROVIDER_DISPLAY_META: Record<
   },
 };
 
-const CLOUD_PROVIDER_IDS: readonly AiProviderId[] = ['gemini', 'openai'];
+const CLOUDFLARE_MODEL_OPTIONS: readonly {
+  id: string;
+  label: string;
+  hint: string;
+  supportsReferences: boolean;
+}[] = [
+  {
+    id: '@cf/black-forest-labs/flux-2-klein-9b',
+    label: 'FLUX.2 Klein 9B',
+    hint: 'Meilleure qualité · Réf.',
+    supportsReferences: true,
+  },
+  {
+    id: '@cf/black-forest-labs/flux-2-klein-4b',
+    label: 'FLUX.2 Klein 4B',
+    hint: 'Économe · Réf.',
+    supportsReferences: true,
+  },
+  {
+    id: '@cf/black-forest-labs/flux-1-schnell',
+    label: 'FLUX.1 Schnell',
+    hint: 'Très léger · Texte seul',
+    supportsReferences: false,
+  },
+];
+
+const DEFAULT_CLOUDFLARE_MODEL = CLOUDFLARE_MODEL_OPTIONS[0].id;
+
+const CLOUD_PROVIDER_IDS: readonly AiProviderId[] = [
+  'cloudflare',
+  'gemini',
+  'openai',
+];
 const LOCAL_PROVIDER_IDS: readonly AiProviderId[] = [
   'sd-webui',
   'comfyui',
@@ -196,6 +234,9 @@ export function AiIconModal({
   const [selectedProvider, setSelectedProvider] = useState<AiProviderId>(
     localCapabilities.aiProvider ?? 'gemini'
   );
+  const [cloudflareModel, setCloudflareModel] = useState<string>(
+    DEFAULT_CLOUDFLARE_MODEL
+  );
   const [rawText, setRawText] = useState('');
   const [stylePreset, setStylePreset] = useState<AiStylePreset>(defaultStyle);
   const [instructions, setInstructions] = useState('');
@@ -234,6 +275,10 @@ export function AiIconModal({
         if (!cancelled && caps.available) {
           setCapabilities(caps);
           setSelectedProvider(caps.aiProvider);
+          const cfProvider = caps.providers?.find((p) => p.id === 'cloudflare');
+          if (cfProvider?.model) {
+            setCloudflareModel(cfProvider.model);
+          }
         }
       })
       .finally(() => {
@@ -272,6 +317,13 @@ export function AiIconModal({
   const activeProviderMeta = PROVIDER_DISPLAY_META[selectedProvider];
   const activeBadge = getProviderBadgeText(activeProviderStatus);
   const isSelectedProviderReady = Boolean(activeProviderStatus?.ready);
+
+  const effectiveSupportsReferences: 'native' | 'img2img' | 'none' =
+    selectedProvider === 'cloudflare'
+      ? cloudflareModel.toLowerCase().includes('flux-2')
+        ? 'native'
+        : 'none'
+      : activeProviderMeta.supportsReferences;
 
   const addReferenceFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -372,6 +424,7 @@ export function AiIconModal({
     try {
       const response = await generateAiSkillIcon({
         provider: selectedProvider,
+        model: selectedProvider === 'cloudflare' ? cloudflareModel : undefined,
         skillName,
         rawText,
         instructions,
@@ -528,25 +581,68 @@ export function AiIconModal({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-[2fr_3fr] gap-2.5">
+            <div className="space-y-2">
               {/* Groupe Cloud */}
               <div className="space-y-1.5 rounded-lg border border-slate-800/80 bg-slate-950/50 p-2">
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   <Cloud className="w-3 h-3 text-sky-400" />
                   Cloud (API)
                 </span>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                   {CLOUD_PROVIDER_IDS.map(renderProviderButton)}
                 </div>
+
+                {/* Mini-sélecteur de modèle Cloudflare Workers AI */}
+                {selectedProvider === 'cloudflare' && (
+                  <div className="pt-1.5 border-t border-slate-800/70 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-medium text-slate-400">
+                        Modèle Cloudflare Workers AI (10 000 Neurons/jour gratuits)
+                      </span>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Modèle Cloudflare Workers AI"
+                      className="grid grid-cols-3 gap-1.5"
+                    >
+                      {CLOUDFLARE_MODEL_OPTIONS.map((opt) => {
+                        const isModelSelected = cloudflareModel === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setCloudflareModel(opt.id);
+                              setErrorMessage(null);
+                            }}
+                            className={[
+                              'text-left rounded border px-2 py-1 transition-colors',
+                              isModelSelected
+                                ? 'border-sky-400/70 bg-sky-500/15 text-sky-100'
+                                : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700',
+                            ].join(' ')}
+                          >
+                            <div className="text-[10.5px] font-semibold leading-tight">
+                              {opt.label}
+                            </div>
+                            <div className="text-[9.5px] text-slate-400 leading-tight mt-0.5">
+                              {opt.hint}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Groupe IA Locale */}
               <div className="space-y-1.5 rounded-lg border border-slate-800/80 bg-slate-950/50 p-2">
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   <Cpu className="w-3 h-3 text-emerald-400" />
-                  IA Locale (100% gratuit)
+                  IA Locale (100% gratuit sur GPU)
                 </span>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                   {LOCAL_PROVIDER_IDS.map(renderProviderButton)}
                 </div>
               </div>
@@ -555,7 +651,36 @@ export function AiIconModal({
             {/* Guide contextuel si le moteur sélectionné n'est pas prêt */}
             {!isSelectedProviderReady && (
               <div className="rounded-lg border border-amber-500/35 bg-amber-950/20 p-3 space-y-1.5 text-[11px] text-amber-100/85">
-                {selectedProvider === 'gemini' ||
+                {selectedProvider === 'cloudflare' ? (
+                  <>
+                    <div className="flex items-center gap-1.5 font-semibold text-amber-200">
+                      <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Identifiants Cloudflare Workers AI requis (.env.local — gratuit sans CB)
+                      </span>
+                    </div>
+                    <p className="leading-relaxed">
+                      Créez un compte gratuit sur{' '}
+                      <code className="rounded bg-slate-950/80 px-1 py-0.5 text-amber-200">
+                        dash.cloudflare.com
+                      </code>{' '}
+                      (10 000 Neurons/jour offerts sans carte bancaire), puis
+                      renseignez{' '}
+                      <code className="rounded bg-slate-950/80 px-1 py-0.5 text-amber-200">
+                        CLOUDFLARE_ACCOUNT_ID
+                      </code>{' '}
+                      et{' '}
+                      <code className="rounded bg-slate-950/80 px-1 py-0.5 text-amber-200">
+                        CLOUDFLARE_API_TOKEN
+                      </code>{' '}
+                      dans{' '}
+                      <code className="rounded bg-slate-950/80 px-1 py-0.5 text-amber-200">
+                        .env.local
+                      </code>
+                      , puis cliquez sur <strong>Revérifier</strong>.
+                    </p>
+                  </>
+                ) : selectedProvider === 'gemini' ||
                 selectedProvider === 'openai' ? (
                   <>
                     <div className="flex items-center gap-1.5 font-semibold text-amber-200">
@@ -727,18 +852,20 @@ export function AiIconModal({
               <span
                 className={[
                   'rounded-full border px-2 py-0.5 text-[10px] font-medium',
-                  activeProviderMeta.supportsReferences === 'native'
+                  effectiveSupportsReferences === 'native'
                     ? 'border-sky-500/35 bg-sky-950/40 text-sky-200'
-                    : activeProviderMeta.supportsReferences === 'img2img'
+                    : effectiveSupportsReferences === 'img2img'
                       ? 'border-purple-500/40 bg-purple-950/40 text-purple-200'
                       : 'border-slate-700 bg-slate-900 text-slate-400',
                 ].join(' ')}
               >
-                {activeProviderMeta.supportsReferences === 'native'
-                  ? `Multimodal natif (${references.length}/${MAX_REFERENCE_IMAGES} · ≤768px)`
-                  : activeProviderMeta.supportsReferences === 'img2img'
+                {effectiveSupportsReferences === 'native'
+                  ? `Multimodal natif jusqu'à ${MAX_REFERENCE_IMAGES} réf. (${references.length}/${MAX_REFERENCE_IMAGES} · ≤768px)`
+                  : effectiveSupportsReferences === 'img2img'
                     ? 'Mode img2img Forge/A1111 (1ʳᵉ ref · denoising 0.65)'
-                    : 'Texte seul (références ignorées sur ce moteur)'}
+                    : selectedProvider === 'cloudflare'
+                      ? 'Texte seul (références ignorées pour FLUX.1 Schnell)'
+                      : 'Texte seul (références ignorées sur ce moteur)'}
               </span>
             </div>
 
@@ -770,7 +897,7 @@ export function AiIconModal({
               className={[
                 'rounded-md border border-dashed p-3 transition-colors outline-none',
                 'focus:border-amber-400 focus:ring-1 focus:ring-amber-400/50',
-                activeProviderMeta.supportsReferences === 'none'
+                effectiveSupportsReferences === 'none'
                   ? 'opacity-65'
                   : '',
                 isRefDragging

@@ -10,10 +10,12 @@ const LOCAL_SHEETS_DIR = path.resolve(__dirname, 'local-sheets');
 const SKILL_LIBRARY_FILENAME = '_skill-library.json';
 const MAX_BODY_BYTES = 30 * 1024 * 1024; // 30 Mo (fiches + images de référence base64)
 const LOCAL_PING_TIMEOUT_MS = 800;
-const COMFY_POLL_TIMEOUT_MS = 120_000;
+const COMFY_POLL_TIMEOUT_MS = 600_000; // 600 s pour supporter ComfyUI en mode --cpu
 const COMFY_POLL_INTERVAL_MS = 750;
+const DEFAULT_CLOUDFLARE_MODEL = '@cf/black-forest-labs/flux-2-klein-9b';
 
 type LocalAiProvider =
+  | 'cloudflare'
   | 'gemini'
   | 'openai'
   | 'sd-webui'
@@ -37,6 +39,11 @@ interface ProviderCapabilityStatus {
 
 interface AllAiConfigs {
   defaultProvider: LocalAiProvider;
+  cloudflare: {
+    accountId: string;
+    apiToken: string;
+    model: string;
+  };
   gemini: {
     apiKey: string;
     model: string;
@@ -64,6 +71,7 @@ interface AllAiConfigs {
 }
 
 const VALID_AI_PROVIDERS: readonly LocalAiProvider[] = [
+  'cloudflare',
   'gemini',
   'openai',
   'sd-webui',
@@ -115,6 +123,13 @@ function getAllAiConfigs(mode: string): AllAiConfigs {
 
   return {
     defaultProvider,
+    cloudflare: {
+      accountId: (env.CLOUDFLARE_ACCOUNT_ID ?? '').trim(),
+      apiToken: (env.CLOUDFLARE_API_TOKEN ?? '').trim(),
+      model:
+        (env.CLOUDFLARE_IMAGE_MODEL ?? DEFAULT_CLOUDFLARE_MODEL).trim() ||
+        DEFAULT_CLOUDFLARE_MODEL,
+    },
     gemini: {
       apiKey: (env.GEMINI_API_KEY ?? '').trim(),
       model:
@@ -360,6 +375,32 @@ async function detectAllCapabilities(
 }> {
   const cfg = getAllAiConfigs(mode);
 
+  const cfHasAccount = cfg.cloudflare.accountId.length > 0;
+  const cfHasToken = cfg.cloudflare.apiToken.length > 0;
+  const cfReady = cfHasAccount && cfHasToken;
+  const cfSupportsRefs: 'native' | 'none' = cfg.cloudflare.model
+    .toLowerCase()
+    .includes('flux-2')
+    ? 'native'
+    : 'none';
+
+  const cloudflareStatus: ProviderCapabilityStatus = {
+    id: 'cloudflare',
+    kind: 'cloud',
+    label: 'Cloudflare (FLUX.2 Gratuit)',
+    configured: cfReady,
+    ready: cfReady,
+    model: cfg.cloudflare.model,
+    detail: cfReady
+      ? 'Compte & token Cloudflare Workers AI détectés'
+      : !cfHasAccount && !cfHasToken
+        ? 'CLOUDFLARE_ACCOUNT_ID et CLOUDFLARE_API_TOKEN absents dans .env.local'
+        : !cfHasAccount
+          ? 'CLOUDFLARE_ACCOUNT_ID absent dans .env.local'
+          : 'CLOUDFLARE_API_TOKEN absent dans .env.local',
+    supportsReferences: cfSupportsRefs,
+  };
+
   const geminiStatus: ProviderCapabilityStatus = {
     id: 'gemini',
     kind: 'cloud',
@@ -436,6 +477,7 @@ async function detectAllCapabilities(
   }
 
   const providers: ProviderCapabilityStatus[] = [
+    cloudflareStatus,
     geminiStatus,
     openaiStatus,
     ...localStatuses,
@@ -1137,7 +1179,7 @@ async function generateWithComfyUi(
 
   if (!outputImage) {
     throw new Error(
-      `Délai dépassé (120 s) en attendant l'image générée par ComfyUI (prompt ${promptId}).`
+      `Délai dépassé (600 s) en attendant l'image générée par ComfyUI (prompt ${promptId}).`
     );
   }
 
@@ -1242,6 +1284,210 @@ async function generateWithOpenAiCompatible(
   throw new Error(
     "Le serveur OpenAI-compatible n'a renvoyé aucune image exploitable."
   );
+}
+
+function detectBase64ImageMime(base64: string): string {
+  const head = base64.trim().slice(0, 16);
+  if (head.startsWith('iVBORw0KGgo')) return 'image/png';
+  if (head.startsWith('UklGR')) return 'image/webp';
+  if (head.startsWith('R0lGOD')) return 'image/gif';
+  if (head.startsWith('/9j/')) return 'image/jpeg';
+  return 'image/jpeg';
+}
+
+function isSafeCloudflareModel(model: string): boolean {
+  return (
+    /^@cf\/[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)+$/.test(model) &&
+    !model.includes('..')
+  );
+}
+
+async function generateWithCloudflare(
+  cfg: AllAiConfigs['cloudflare'],
+  modelOverride: string | undefined,
+  promptInput: {
+    skillName: string;
+    rawText: string;
+    instructions: string;
+    stylePreset: StylePreset;
+  },
+  references: Array<{ mimeType: string; data: string }>
+): Promise<{ imageDataUrl: string; model: string }> {
+  const effectiveModel =
+    modelOverride && isSafeCloudflareModel(modelOverride)
+      ? modelOverride
+      : cfg.model;
+
+  if (!isSafeCloudflareModel(effectiveModel)) {
+    throw new Error(
+      `Identifiant de modèle Cloudflare invalide : "${effectiveModel}". Attendu : @cf/<auteur>/<modele> (ex. @cf/black-forest-labs/flux-2-klein-9b).`
+    );
+  }
+
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfg.accountId)}/ai/run/${effectiveModel}`;
+  const isFlux2 = effectiveModel.toLowerCase().includes('flux-2');
+
+  let response: Response;
+  try {
+    if (isFlux2) {
+      const prompt = buildRpgIconPrompt({
+        ...promptInput,
+        referenceCount: references.length,
+      });
+
+      const form = new FormData();
+      form.append('prompt', prompt);
+      form.append('width', '512');
+      form.append('height', '512');
+      // Ne pas envoyer `steps` pour les modèles flux-2-klein (nombre d'étapes fixe à 4)
+
+      references.slice(0, 4).forEach((ref, index) => {
+        const bytes = Buffer.from(ref.data, 'base64');
+        const ext = ref.mimeType.includes('png')
+          ? 'png'
+          : ref.mimeType.includes('webp')
+            ? 'webp'
+            : 'jpg';
+        const blob = new Blob([bytes], { type: ref.mimeType });
+        form.append(`input_image_${index}`, blob, `reference-${index}.${ext}`);
+      });
+
+      // Ne PAS forcer Content-Type ni ajouter cf-aig-gateway-id
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.apiToken}`,
+        },
+        signal: AbortSignal.timeout(90_000),
+        body: form,
+      });
+    } else {
+      const prompt = buildDiffusionPositivePrompt(promptInput);
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.apiToken}`,
+          'Content-Type': 'application/json',
+        },
+        signal: AbortSignal.timeout(90_000),
+        body: JSON.stringify({
+          prompt,
+          steps: 4,
+        }),
+      });
+    }
+  } catch {
+    throw new Error(
+      "Impossible de joindre Cloudflare Workers AI (api.cloudflare.com). Vérifiez votre connexion Internet ou réessayez dans un instant."
+    );
+  }
+
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+
+  if (!response.ok) {
+    let apiMsg = `HTTP ${response.status}`;
+    if (contentType.includes('application/json')) {
+      const errPayload = (await response.json().catch(() => null)) as {
+        errors?: Array<{ code?: number; message?: string }>;
+        error?: string;
+        message?: string;
+      } | null;
+      const firstErr = errPayload?.errors?.[0];
+      apiMsg =
+        firstErr?.message ||
+        errPayload?.error ||
+        errPayload?.message ||
+        apiMsg;
+    } else {
+      const rawErr = (await response.text().catch(() => '')).trim();
+      if (rawErr) apiMsg = rawErr.slice(0, 240);
+    }
+
+    const lowerMsg = apiMsg.toLowerCase();
+
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(
+        `Identifiants Cloudflare invalides ou permissions insuffisantes (${apiMsg}). Vérifiez CLOUDFLARE_ACCOUNT_ID et que votre CLOUDFLARE_API_TOKEN dispose de la permission « Workers AI : Read / Edit ».`
+      );
+    }
+    if (
+      response.status === 429 ||
+      lowerMsg.includes('neuron') ||
+      lowerMsg.includes('quota') ||
+      lowerMsg.includes('daily limit') ||
+      lowerMsg.includes('rate limit')
+    ) {
+      throw new Error(
+        `Quota quotidien gratuit Cloudflare Workers AI atteint (10 000 Neurons/jour) ou limite de requêtes dépassée (${apiMsg}). Réessayez demain ou essayez un modèle plus léger (FLUX.2 Klein 4B ou FLUX.1 Schnell).`
+      );
+    }
+    if (
+      lowerMsg.includes('nsfw') ||
+      lowerMsg.includes('safety') ||
+      lowerMsg.includes('content') ||
+      lowerMsg.includes('flagged') ||
+      lowerMsg.includes('policy') ||
+      lowerMsg.includes('blocked')
+    ) {
+      throw new Error(
+        `Génération bloquée par le filtre de contenu Cloudflare (${apiMsg}). Reformulez légèrement la description ou les instructions.`
+      );
+    }
+    if (response.status === 404) {
+      throw new Error(
+        `Compte ou modèle Cloudflare "${effectiveModel}" introuvable (${apiMsg}). Vérifiez CLOUDFLARE_ACCOUNT_ID et CLOUDFLARE_IMAGE_MODEL dans .env.local.`
+      );
+    }
+    throw new Error(`Erreur Cloudflare Workers AI : ${apiMsg}`);
+  }
+
+  // Cas 1 : réponse binaire directe image/*
+  if (contentType.startsWith('image/')) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.length === 0) {
+      throw new Error("Cloudflare Workers AI a renvoyé une image vide.");
+    }
+    const mime = contentType.split(';')[0].trim() || 'image/png';
+    return {
+      imageDataUrl: `data:${mime};base64,${buf.toString('base64')}`,
+      model: effectiveModel,
+    };
+  }
+
+  // Cas 2 : réponse JSON { result: { image: "<base64>" } }
+  const payload = (await response.json().catch(() => null)) as {
+    success?: boolean;
+    result?: { image?: string } | string;
+    image?: string;
+    errors?: Array<{ message?: string }>;
+  } | null;
+
+  if (payload?.success === false) {
+    const msg = payload.errors?.[0]?.message || 'Échec côté Cloudflare.';
+    throw new Error(`Erreur Cloudflare Workers AI : ${msg}`);
+  }
+
+  const rawImage =
+    typeof payload?.result === 'string'
+      ? payload.result
+      : payload?.result?.image ?? payload?.image;
+
+  if (!rawImage || typeof rawImage !== 'string') {
+    throw new Error(
+      `Cloudflare Workers AI (${effectiveModel}) n'a renvoyé aucune image exploitable.`
+    );
+  }
+
+  if (rawImage.startsWith('data:image/')) {
+    return { imageDataUrl: rawImage, model: effectiveModel };
+  }
+
+  const cleanBase64 = rawImage.replace(/\s+/g, '');
+  const mime = detectBase64ImageMime(cleanBase64);
+  return {
+    imageDataUrl: `data:${mime};base64,${cleanBase64}`,
+    model: effectiveModel,
+  };
 }
 
 function localSheetsSyncPlugin(mode: string): Plugin {
@@ -1475,6 +1721,7 @@ function localSheetsSyncPlugin(mode: string): Plugin {
 
             const input = body as {
               provider?: unknown;
+              model?: unknown;
               skillName?: unknown;
               rawText?: unknown;
               instructions?: unknown;
@@ -1485,6 +1732,29 @@ function localSheetsSyncPlugin(mode: string): Plugin {
             const cfg = getAllAiConfigs(mode);
             const selectedProvider =
               parseProviderId(input.provider) ?? cfg.defaultProvider;
+            const requestedModel =
+              typeof input.model === 'string' && input.model.trim().length > 0
+                ? input.model.trim()
+                : undefined;
+
+            if (
+              selectedProvider === 'cloudflare' &&
+              (!cfg.cloudflare.accountId || !cfg.cloudflare.apiToken)
+            ) {
+              const missingVars = [
+                !cfg.cloudflare.accountId ? 'CLOUDFLARE_ACCOUNT_ID' : null,
+                !cfg.cloudflare.apiToken ? 'CLOUDFLARE_API_TOKEN' : null,
+              ]
+                .filter(Boolean)
+                .join(' et ');
+              sendJson(res, 400, {
+                ok: false,
+                code: 'MISSING_API_KEY',
+                provider: 'cloudflare',
+                error: `Identifiants Cloudflare manquants : renseignez ${missingVars} dans .env.local (gratuit sans carte bancaire, 10 000 Neurons/jour sur dash.cloudflare.com).`,
+              });
+              return;
+            }
 
             if (selectedProvider === 'gemini' && !cfg.gemini.apiKey) {
               sendJson(res, 400, {
@@ -1531,7 +1801,7 @@ function localSheetsSyncPlugin(mode: string): Plugin {
             }
 
             const rawRefs = Array.isArray(input.referenceImages)
-              ? input.referenceImages.slice(0, 3)
+              ? input.referenceImages.slice(0, 4)
               : [];
             const parsedRefs: Array<{ mimeType: string; data: string }> = [];
             for (const entry of rawRefs) {
@@ -1545,7 +1815,14 @@ function localSheetsSyncPlugin(mode: string): Plugin {
 
             let result: { imageDataUrl: string; model: string };
 
-            if (selectedProvider === 'gemini') {
+            if (selectedProvider === 'cloudflare') {
+              result = await generateWithCloudflare(
+                cfg.cloudflare,
+                requestedModel,
+                { skillName, rawText, instructions, stylePreset },
+                parsedRefs
+              );
+            } else if (selectedProvider === 'gemini') {
               const prompt = buildRpgIconPrompt({
                 skillName,
                 rawText,

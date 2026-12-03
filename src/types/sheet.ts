@@ -32,6 +32,7 @@ export function clampFontScale(value: number): number {
 export type AiStylePreset = 'dark-fantasy' | 'shinobi-ink' | 'custom';
 
 export type AiProviderId =
+  | 'cloudflare'
   | 'gemini'
   | 'openai'
   | 'sd-webui'

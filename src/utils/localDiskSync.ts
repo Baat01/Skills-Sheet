@@ -42,6 +42,7 @@ export type LocalDiskSaveResult =
 
 export interface GenerateIconRequest {
   provider?: AiProviderId;
+  model?: string;
   skillName: string;
   rawText: string;
   instructions: string;
@@ -54,6 +55,7 @@ export type GenerateIconResponse =
   | { ok: false; error: string; code?: string; provider?: string };
 
 const KNOWN_PROVIDERS: readonly AiProviderId[] = [
+  'cloudflare',
   'gemini',
   'openai',
   'sd-webui',

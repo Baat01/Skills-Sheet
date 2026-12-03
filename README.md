@@ -87,7 +87,21 @@ Le dépôt inclut `base: './'` dans [`vite.config.ts`](vite.config.ts) et le wor
 
 ### Comment obtenir vos clés API Cloud
 
-#### Option A — Google Gemini (recommandé en Cloud pour le suivi des références)
+#### Option A — Cloudflare Workers AI *(Recommandé · 100 % gratuit sans carte bancaire, 10 000 Neurons/jour)*
+1. Créez un compte gratuit (sans carte bancaire) sur **Cloudflare Dashboard** : https://dash.cloudflare.com
+2. Dans la barre latérale, ouvrez **AI → Workers AI** (ou **Compute (Workers) → Workers AI**), cliquez sur **Use REST API** :
+   - Copiez votre **Account ID** (`CLOUDFLARE_ACCOUNT_ID`).
+   - Cliquez sur **Create a Workers AI API Token** (ou créez un token dans *My Profile → API Tokens → Create Token* avec le modèle *Workers AI*) et copiez le token généré (`CLOUDFLARE_API_TOKEN`).
+3. Collez vos identifiants dans `.env.local` :
+   ```env
+   AI_PROVIDER=cloudflare
+   CLOUDFLARE_ACCOUNT_ID=votre_account_id
+   CLOUDFLARE_API_TOKEN=votre_token_workers_ai
+   CLOUDFLARE_IMAGE_MODEL=@cf/black-forest-labs/flux-2-klein-9b
+   ```
+4. Dans l'application, ouvrez la modale **IA** d'une compétence, sélectionnez **Cloudflare (FLUX.2 Gratuit)** puis cliquez sur **Revérifier**. Vous pouvez basculer entre **FLUX.2 Klein 9B**, **FLUX.2 Klein 4B** et **FLUX.1 Schnell** directement dans la modale.
+
+#### Option B — Google Gemini *(Multimodal natif)*
 1. Rendez-vous sur **Google AI Studio** : https://aistudio.google.com/apikey
 2. Connectez-vous avec votre compte Google puis cliquez sur **Create API key** (créez ou choisissez un projet Google Cloud si demandé).
 3. Copiez la clé générée (`AIza...`) et collez-la dans `.env.local` :
@@ -98,7 +112,7 @@ Le dépôt inclut `base: './'` dans [`vite.config.ts`](vite.config.ts) et le wor
    ```
 4. Dans l'application, ouvrez la modale **IA** d'une compétence et cliquez sur **Revérifier** (aucun redémarrage de Vite requis).
 
-#### Option B — OpenAI Images
+#### Option C — OpenAI Images
 1. Rendez-vous sur **OpenAI Platform** : https://platform.openai.com/api-keys
 2. Créez un compte (et ajoutez du crédit dans **Billing** si votre compte n'en dispose pas encore).
 3. Cliquez sur **Create new secret key**, copiez la clé (`sk-...`) et collez-la dans `.env.local` :
@@ -113,6 +127,8 @@ Le dépôt inclut `base: './'` dans [`vite.config.ts`](vite.config.ts) et le wor
 
 | Modèle / Famille | Hébergement | Images de référence | Vitesse | Coût | VRAM GPU requise | Point fort pour les icônes JDR |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Cloudflare FLUX.2 Klein 9B / 4B** (`@cf/black-forest-labs/flux-2-klein-9b` / `4b`) | Cloud (Cloudflare Workers AI) | **Natif multimodal** (jusqu'à 3–4 images via `multipart/form-data`) | Rapide (3–7 s, 4 étapes fixes) | **Gratuit sans CB** (10 000 Neurons/jour) | Aucune | Meilleur rapport qualité/gratuité sans GPU local ; `9B` offre la meilleure fidélité, `4B` consomme moins de Neurons. |
+| **Cloudflare FLUX.1 Schnell** (`@cf/black-forest-labs/flux-1-schnell`) | Cloud (Cloudflare Workers AI) | Texte seul | Très rapide (2–4 s, 4 étapes) | **Gratuit sans CB** (10 000 Neurons/jour) | Aucune | Très économe en Neurons pour générer un grand nombre d'icônes JDR chaque jour. |
 | **Gemini** (`gemini-2.5-flash-image` / `gemini-3-pro-image-preview`) | Cloud (Google) | **Natif multimodal** (jusqu'à 3 images) | Très rapide (3–6 s) | Selon quota / facturation API | Aucune | Excellent suivi des consignes complexes (sans texte, sans cadre) et grande fidélité aux images de référence. |
 | **OpenAI** (`gpt-image-1` / `gpt-image-1-mini`) | Cloud (OpenAI) | **Natif** via `/images/edits` (jusqu'à 3 images) | Rapide (6–15 s) | À l'image (crédits OpenAI) | Aucune | Style très homogène d'une icône à l'autre, respect rigoureux du prompt et compositions propres. |
 | **FLUX.1** (`schnell` / `dev`) | **Local PC** (Forge / ComfyUI) | Selon workflow ComfyUI | Rapide (`schnell` en 4 étapes) | **100 % gratuit** | **8–12 Go** (NF4 / GGUF) | Qualité artistique open-weights de référence et très bonne compréhension des concepts de sorts. |
@@ -167,7 +183,15 @@ Déposez les fichiers `.safetensors` téléchargés dans le bon dossier :
 
 Vous pouvez combiner plusieurs blocs dans le même `.env.local` puis basculer librement de moteur directement depuis le sélecteur de la modale IA.
 
-#### Mode Cloud (Gemini par défaut + OpenAI disponible)
+#### Mode Cloud Gratuit — Cloudflare Workers AI (sans CB, 10 000 Neurons/jour)
+```env
+AI_PROVIDER=cloudflare
+CLOUDFLARE_ACCOUNT_ID=votre_account_id
+CLOUDFLARE_API_TOKEN=votre_token_workers_ai
+CLOUDFLARE_IMAGE_MODEL=@cf/black-forest-labs/flux-2-klein-9b
+```
+
+#### Mode Cloud — Gemini & OpenAI
 ```env
 AI_PROVIDER=gemini
 GEMINI_API_KEY=AIzaSy...
