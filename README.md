@@ -1,53 +1,204 @@
 # JDR Skill Sheet Builder
 
-Application web locale (déployable sur GitHub Pages) pour créer, éditer, sauvegarder et exporter en **PNG haute résolution** des fiches de compétences de Jeu de Rôle.
+Application web moderne (100 % utilisable en local sur PC **et** déployable publiquement sur GitHub Pages) pour concevoir, personnaliser, sauvegarder et exporter en **PNG haute définition** des fiches de compétences de Jeu de Rôle.
 
-## Fonctionnalités
+---
 
-- **Interface Split-Screen WYSIWYG** : panneau d'édition pliable à gauche (`400px`) et aperçu temps réel centré/zoomable à droite (`50%`–`150%` + ajustement automatique à l'écran).
-- **Gestion multi-fiches** : fiche modèle *Valkyr* pré-chargée au démarrage, création, duplication et suppression sécurisée de personnages, avec persistance automatique dans `localStorage`.
-- **Bibliothèque de compétences réutilisables** : sauvegardez n'importe quelle compétence (avec son icône `160×160`) dans votre bibliothèque locale puis insérez-la en 1 clic dans n'importe quelle section ou fiche via la recherche intégrée.
-- **Moteur de thèmes hybride extensible sans distorsion** :
-  - **Grimoire Runique** (procédural SVG/CSS) : double page parchemin, reliure centrale, frises runiques vectorielles extensibles à l'infini en hauteur et 4 teintes d'accent (`violet`, `or`, `cramoisi`, `émeraude`).
-  - **Parchemin Impérial** (procédural SVG/CSS) : rouleau 3D latéral, baguette sculptée, rubans dorés, filigrane discret et colonnes flexibles côte à côte (supporte 5, 6+ colonnes).
-  - **Thèmes locaux découpés (`asset-sliced`)** : 3 tranches (`top`/`middle`/`bottom` ou `left`/`middle`/`right`) assemblées en Flexbox sans `border-image`.
-  - **Fond Personnalisé (`asset-custom`)** : import d'image libre avec marges réglables, mode d'ajustement (`Couvrir`, `Étirer`, `Contenir`), luminosité, opacité et voile de contraste clair/sombre.
-- **Éditeur complet de sections & compétences** : accordéons repliables, placement de page (`Gauche` / `Droite` / `Auto`), `1` à `3` colonnes internes par section, compétence signature pleine largeur (`isFeatured`), déplacement inter-sections, réordonnancement et 3 densités typographiques (`Confort`, `Compact`, `Ultra`).
-- **Traitement d'icônes intégré** : import par clic, glisser-déposer ou collage presse-papiers (`Ctrl+V`), recadrage carré centré automatique (`160×160`) et compression WebP (fallback PNG) côté client.
-- **Export PNG haute définition (`1x` / `2x` / `3x`)** : capture à l'échelle `1:1` réelle via `html-to-image` (indépendante du zoom d'aperçu), attente des polices `Cinzel`/`Inter` et décodage des images, avec aperçu direct du PNG généré.
-- **Import / Export JSON (fiche, bibliothèque ou pack complet)** : sauvegarde portable complète (icônes incluses) et réimport validé avec attribution automatique d'identifiants uniques.
-- **Synchronisation disque locale en mode `dev`** : en développement local (`npm run dev`), les fichiers JSON placés dans `local-sheets/` (dossier ignoré par Git) sont automatiquement chargés et peuvent être enregistrés directement sur disque.
+## 1. Présentation & Fonctionnalités
 
-## Lancement en local
+- **Interface Split-Screen WYSIWYG** : panneau d'édition sombre pliable à gauche (`400 px`) et aperçu en temps réel à droite avec zoom libre (`50 %` à `150 %`) et mode **Ajuster à l'écran**.
+- **Moteur de thèmes hybride sans distorsion** :
+  - **Grimoire Runique (SVG / CSS procédural)** : double page parchemin texturée, couverture cuir, reliure centrale réaliste, frises runiques vectorielles extensibles à l'infini en hauteur et 4 teintes d'accent (*Violet*, *Or*, *Cramoisi*, *Émeraude*).
+  - **Parchemin Impérial (SVG / CSS procédural)** : cylindre latéral enroulé 3D, baguette sculptée, rubans dorés, filigrane calligraphique discret et mise en page multi-colonnes fluide (supporte 2, 5, 6+ colonnes).
+  - **Thèmes locaux découpés (`asset-sliced`)** : assemblage de 3 tranches PNG sans couture (`top`/`middle`/`bottom` ou `left`/`middle`/`right`) en Flexbox pur (sans `border-image` pour garantir un export PNG fidèle).
+  - **Fond Personnalisé (`asset-custom`)** : import de votre propre image de fond avec réglage des marges intérieures, mode d'ajustement (`Couvrir`, `Étirer`, `Contenir`), opacité, luminosité et voile de contraste clair ou sombre.
+- **Multi-fiches & Bibliothèque de compétences réutilisables** :
+  - Créez, dupliquez et basculez librement entre plusieurs personnages (persistés automatiquement dans `localStorage`).
+  - Enregistrez n'importe quelle compétence (avec son icône `160×160`) dans votre bibliothèque locale, recherchez-la par nom ou description, puis insérez-la en 1 clic dans n'importe quelle fiche.
+- **Mise en page précise & Alignement des orphelins** :
+  - `1`, `2` ou `3` colonnes internes par section, placement gauche/droite/auto en mode Grimoire et variante **Compétence Signature** pleine largeur (`isFeatured`).
+  - Choix d'alignement des compétences orphelines sur la dernière ligne (**Centré** ou **À gauche**) au niveau global de la fiche, avec surcharge possible section par section (**Hériter** / **Centré** / **À gauche**).
+  - Choix d'alignement indépendant (**Centré** ou **À gauche**) pour la dernière statistique impaire du bloc *Statistiques*.
+- **Contrôle typographique indépendant Titre / Texte** :
+  - 3 densités prédéfinies (*Confort*, *Compact*, *Ultra*).
+  - Réglage séparé et cumulatif (Fiche × Section × Compétence, de `65 %` à `160 %` par pas de `5 %`) de la taille des **Titres** (`Cinzel`, contrôles `T- / % / T+`) et du **Texte descriptif** (`Inter`, contrôles `A- / % / A+`).
+  - **Édition rapide directe sur l'aperçu** : au survol d'une carte sur la fiche, une mini-pilule flottante permet d'ajuster *Titre* et *Texte* en direct (automatiquement exclue de l'export PNG).
+- **Traitement d'icônes intégré** : import par clic, glisser-déposer ou collage presse-papiers (`Ctrl+V`), recadrage carré centré automatique en `160×160` et compression WebP (fallback PNG) côté navigateur.
+- **Export PNG Haute Définition (`1x` / `2x` / `3x`)** : capture `1:1` réelle via `html-to-image` (indépendante du zoom d'aperçu), attente garantie des polices Google Fonts et du décodage des icônes, sans jamais capturer les outils de survol.
+- **Sauvegarde & Portabilité JSON** : export/import validé d'une fiche individuelle, de la bibliothèque de compétences ou d'un pack complet de toutes vos fiches (icônes incluses).
 
-Prérequis : **Node.js 20+** (recommandé : **Node.js 22**).
+---
 
+## 2. Architecture : Version Publique (GitHub Pages) vs Mode Local (PC)
+
+Le projet est conçu pour séparer strictement les fonctionnalités publiques des données personnelles et des outils locaux :
+
+| Fonctionnalité | Version Publique (GitHub Pages / `dist/`) | Mode Local PC (`npm run dev`) |
+| :--- | :--- | :--- |
+| Fiche modèle par défaut | **Valkyr** uniquement (aucune donnée privée) | **Valkyr** + chargement auto de `local-sheets/*.json` |
+| Stockage des fiches | `localStorage` du navigateur + Export/Import JSON | `localStorage` **+** synchro disque dans `local-sheets/` |
+| Dossiers privés ignorés par Git | Jamais inclus dans `dist/` | `local-sheets/`, `docs/references/`, `.env.local` |
+| Générateur d'icônes IA | **Totalement absent du bundle `dist/`** (tree-shaken) | Activé sur chaque carte compétence (Cloud **ou** IA locale) |
+| Clés API & URLs locales | Aucune variable sensible exposée côté client | Lues côté serveur Vite uniquement (sans préfixe `VITE_`) |
+
+---
+
+## 3. Installation, Lancement Local & Déploiement GitHub Pages
+
+### Prérequis
+- **Node.js 22+** (compatible Node.js 20+) et `npm`.
+
+### Installation & lancement en local
 ```bash
+git clone <url-de-votre-depot>
+cd Skills-Sheet
 npm install
 npm run dev
 ```
 
-Build de production (avec vérification TypeScript stricte) :
+> **Astuce Windows PowerShell** : si votre politique d'exécution PowerShell bloque `npm.ps1`, utilisez simplement `npm.cmd install`, `npm.cmd run dev` et `npm.cmd run build`.
 
+### Build de production & prévisualisation
 ```bash
 npm run build
 npm run preview
 ```
 
-## Ajouter un thème découpé local (`public/themes/`)
+### Ajouter un thème découpé local (`public/themes/`)
+1. Créez un dossier `public/themes/<nom-du-theme>/` avec 3 images PNG sans couture :
+   - **Thème vertical** (livre / grimoire) : `top.png`, `middle.png` (`repeat-y`), `bottom.png`.
+   - **Thème horizontal** (parchemin / bannière) : `left.png`, `middle.png` (`repeat-x`), `right.png`.
+2. Déclarez le thème dans `THEME_REGISTRY` dans [`src/themes/registry.ts`](src/themes/registry.ts) avec `kind: 'asset-sliced'` et son `safePadding`.
+3. Consultez [`public/themes/README.md`](public/themes/README.md) pour les conventions exactes et un modèle prêt à copier.
 
-1. Créez un dossier `public/themes/<mon-theme>/` contenant 3 tranches PNG sans couture :
-   - **Thème vertical** (livre/grimoire) : `top.png`, `middle.png` (répété en `repeat-y`), `bottom.png`.
-   - **Thème horizontal** (parchemin/bannière) : `left.png`, `middle.png` (répété en `repeat-x`), `right.png`.
-2. Déclarez le thème dans `THEME_REGISTRY` dans [`src/themes/registry.ts`](src/themes/registry.ts) en précisant `kind: 'asset-sliced'` et `safePadding`.
-3. Consultez [`public/themes/README.md`](public/themes/README.md) pour le détail complet des conventions et un exemple prêt à copier.
+### Déploiement automatique sur GitHub Pages
+Le dépôt inclut `base: './'` dans [`vite.config.ts`](vite.config.ts) et le workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
 
-## Déploiement sur GitHub Pages
+1. Ouvrez **Settings → Pages** sur votre dépôt GitHub.
+2. Sous **Build and deployment → Source**, choisissez **GitHub Actions**.
+3. Poussez sur `main` (ou lancez manuellement le workflow *Deploy to GitHub Pages* dans l'onglet **Actions**).
 
-Le projet inclut `base: './'` dans [`vite.config.ts`](vite.config.ts) ainsi que le workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) déclenché automatiquement à chaque push sur `main` (ou manuellement via `workflow_dispatch`).
+---
 
-Pour l'activer sur votre dépôt GitHub :
+## 4. Guide Complet des Clés API & Modèles de Génération d'Images
 
-1. Ouvrez **Settings → Pages** dans votre dépôt GitHub.
-2. Sous **Build and deployment → Source**, sélectionnez **GitHub Actions**.
-3. Poussez sur la branche `main` (ou lancez le workflow *Deploy to GitHub Pages* dans l'onglet **Actions**).
+> Le générateur d'icônes IA est disponible **uniquement en mode local (`npm run dev`)**. Copiez [`.env.example`](.env.example) en `.env.local` à la racine du projet : ce fichier est listé dans `.gitignore` et **ne doit jamais être commité**.  
+> **Important** : ne préfixez jamais ces variables par `VITE_` afin qu'elles restent strictement côté serveur Node local.
+
+### Comment obtenir vos clés API Cloud
+
+#### Option A — Google Gemini (recommandé en Cloud pour le suivi des références)
+1. Rendez-vous sur **Google AI Studio** : https://aistudio.google.com/apikey
+2. Connectez-vous avec votre compte Google puis cliquez sur **Create API key** (créez ou choisissez un projet Google Cloud si demandé).
+3. Copiez la clé générée (`AIza...`) et collez-la dans `.env.local` :
+   ```env
+   AI_PROVIDER=gemini
+   GEMINI_API_KEY=AIzaSyVotreCleIci
+   GEMINI_IMAGE_MODEL=gemini-2.5-flash-image
+   ```
+4. Dans l'application, ouvrez la modale **IA** d'une compétence et cliquez sur **Revérifier** (aucun redémarrage de Vite requis).
+
+#### Option B — OpenAI Images
+1. Rendez-vous sur **OpenAI Platform** : https://platform.openai.com/api-keys
+2. Créez un compte (et ajoutez du crédit dans **Billing** si votre compte n'en dispose pas encore).
+3. Cliquez sur **Create new secret key**, copiez la clé (`sk-...`) et collez-la dans `.env.local` :
+   ```env
+   AI_PROVIDER=openai
+   OPENAI_API_KEY=sk-VotreCleIci
+   OPENAI_IMAGE_MODEL=gpt-image-1
+   ```
+4. Dans la modale **IA**, sélectionnez **OpenAI** (ou cliquez sur **Revérifier**).
+
+### Tableau comparatif des modèles Cloud et Locaux
+
+| Modèle / Famille | Hébergement | Images de référence | Vitesse | Coût | VRAM GPU requise | Point fort pour les icônes JDR |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Gemini** (`gemini-2.5-flash-image` / `gemini-3-pro-image-preview`) | Cloud (Google) | **Natif multimodal** (jusqu'à 3 images) | Très rapide (3–6 s) | Selon quota / facturation API | Aucune | Excellent suivi des consignes complexes (sans texte, sans cadre) et grande fidélité aux images de référence. |
+| **OpenAI** (`gpt-image-1` / `gpt-image-1-mini`) | Cloud (OpenAI) | **Natif** via `/images/edits` (jusqu'à 3 images) | Rapide (6–15 s) | À l'image (crédits OpenAI) | Aucune | Style très homogène d'une icône à l'autre, respect rigoureux du prompt et compositions propres. |
+| **FLUX.1** (`schnell` / `dev`) | **Local PC** (Forge / ComfyUI) | Selon workflow ComfyUI | Rapide (`schnell` en 4 étapes) | **100 % gratuit** | **8–12 Go** (NF4 / GGUF) | Qualité artistique open-weights de référence et très bonne compréhension des concepts de sorts. |
+| **SDXL & dérivés** (`DreamShaper XL`, `Illustrious XL`, `Juggernaut XL`) | **Local PC** (Forge / ComfyUI) | `img2img` sur Forge (1ʳᵉ ref, denoising `0.65`) | Rapide (5–12 s) | **100 % gratuit** | **6–8 Go** | Énorme écosystème de checkpoints spécialisés *dark fantasy*, *anime/shinobi* et *icônes RPG*. |
+| **SD 1.5** (`DreamShaper 8`, `RPG v5`) | **Local PC** (Forge / ComfyUI) | `img2img` sur Forge (1ʳᵉ ref, denoising `0.65`) | Ultra-rapide (2–4 s) | **100 % gratuit** | **Dès 4 Go** | Très léger et rapide : génère en `512×512`, largement suffisant pour des icônes affichées en `56×56 px`. |
+
+---
+
+## 5. Guide d'installation d'une IA locale sur son PC (100 % gratuit & privé)
+
+Faire tourner un générateur d'images sur votre carte graphique (NVIDIA RTX recommandée ; AMD/Apple Silicon supportés) ne coûte rien, ne nécessite aucune clé API et garde toutes vos créations 100 % hors ligne.
+
+### Étape 1 — Choisir et installer votre outil local
+
+#### 1. Pinokio *(le plus simple pour débuter en 1 clic)*
+- **Site officiel** : https://pinokio.computer
+- **Pourquoi ?** Pinokio gère automatiquement Python, Git, PyTorch et les dépendances sans toucher au terminal.
+- Une fois Pinokio installé, cliquez sur **Discover** puis installez **Stable Diffusion WebUI Forge** ou **ComfyUI** en un clic.
+
+#### 2. Stable Diffusion WebUI Forge *(recommandé avec JDR Skill Sheet Builder)*
+- **Dépôt officiel** : https://github.com/lllyasviel/stable-diffusion-webui-forge
+- **Pourquoi ?** Rapide (optimisé mémoire VRAM pour SD 1.5, SDXL et FLUX), interface simple et support natif des modes **`txt2img`** (sans référence) et **`img2img`** (avec votre 1ʳᵉ image de référence).
+- **Activer l'API REST (obligatoire)** :
+  - **Windows** : ouvrez `webui-user.bat` dans un éditeur de texte et ajoutez `--api` sur la ligne `COMMANDLINE_ARGS` :
+    ```bat
+    set COMMANDLINE_ARGS=--api
+    ```
+  - **Linux / macOS** : ouvrez `webui-user.sh` et décommentez / ajoutez :
+    ```bash
+    export COMMANDLINE_ARGS="--api"
+    ```
+- Lancez Forge : le serveur écoute par défaut sur `http://127.0.0.1:7860`. Dès qu'il est démarré, cliquez sur **Revérifier** dans la modale IA de l'application — la pastille **Forge / A1111** passe immédiatement à **Serveur détecté**.
+
+#### 3. ComfyUI *(le plus puissant et à jour pour FLUX & workflows sur mesure)*
+- **Dépôt officiel / Desktop** : https://github.com/comfyanonymous/ComfyUI
+- **Pourquoi ?** Interface nodale de référence, la première à supporter les nouveaux modèles (FLUX, SDXL, ControlNet, LoRAs) et **l'API est active par défaut** sur le port `8188` (`http://127.0.0.1:8188`) sans aucun flag à ajouter.
+- **Fonctionnement dans l'application** :
+  - **Sans workflow personnalisé** : laissez `COMFYUI_WORKFLOW_PATH=` vide. L'app construit automatiquement un graphe standard `512×512` (`CheckpointLoaderSimple → CLIPTextEncode → EmptyLatentImage → KSampler → VAEDecode → SaveImage`) et sélectionne le modèle indiqué dans `COMFYUI_CHECKPOINT` (ou automatiquement le premier checkpoint disponible si vide).
+  - **Avec votre propre workflow** : dans ComfyUI, activez *Enable Dev mode Options* dans les paramètres puis exportez votre graphe via **Save (API Format)** (par ex. `local-sheets/comfy-icon-workflow.json`). Remplacez les textes/seed cibles par `{{PROMPT}}`, `{{NEGATIVE_PROMPT}}` et `{{SEED}}`, puis indiquez le chemin dans `COMFYUI_WORKFLOW_PATH`.
+
+### Étape 2 — Télécharger des modèles (checkpoints `.safetensors`)
+
+Les deux plateformes principales pour télécharger des checkpoints gratuits :
+- **Hugging Face** : https://huggingface.co (idéal pour les modèles officiels FLUX, SDXL, SD 1.5).
+- **Civitai** : https://civitai.com (idéal pour les styles RPG, *DreamShaper XL*, *Illustrious XL*, *Juggernaut XL*, *DreamShaper 8*).
+
+Déposez les fichiers `.safetensors` téléchargés dans le bon dossier :
+- **Forge / Automatic1111** : `<dossier-forge>/models/Stable-diffusion/`
+- **ComfyUI** : `<dossier-comfyui>/models/checkpoints/`
+
+### Étape 3 — Exemples de configuration `.env.local`
+
+Vous pouvez combiner plusieurs blocs dans le même `.env.local` puis basculer librement de moteur directement depuis le sélecteur de la modale IA.
+
+#### Mode Cloud (Gemini par défaut + OpenAI disponible)
+```env
+AI_PROVIDER=gemini
+GEMINI_API_KEY=AIzaSy...
+GEMINI_IMAGE_MODEL=gemini-2.5-flash-image
+OPENAI_API_KEY=sk-...
+OPENAI_IMAGE_MODEL=gpt-image-1
+```
+
+#### Mode IA Locale — Forge / Automatic1111
+```env
+AI_PROVIDER=sd-webui
+SD_WEBUI_URL=http://127.0.0.1:7860
+SD_WEBUI_STEPS=24
+SD_WEBUI_CFG_SCALE=7
+SD_WEBUI_SIZE=512
+```
+
+#### Mode IA Locale — ComfyUI (standard ou workflow personnalisé)
+```env
+AI_PROVIDER=comfyui
+COMFYUI_URL=http://127.0.0.1:8188
+# Laissez vide pour utiliser le premier checkpoint détecté automatiquement
+COMFYUI_CHECKPOINT=dreamshaperXL_v21TurboDPMSDE.safetensors
+# Optionnel : chemin vers un workflow exporté via "Save (API Format)"
+COMFYUI_WORKFLOW_PATH=
+```
+
+#### Mode IA Locale — Serveur compatible OpenAI Images (LocalAI, Fooocus-API…)
+```env
+AI_PROVIDER=openai-compatible
+LOCAL_OPENAI_URL=http://127.0.0.1:8080/v1
+LOCAL_OPENAI_API_KEY=
+LOCAL_OPENAI_MODEL=sdxl
+```

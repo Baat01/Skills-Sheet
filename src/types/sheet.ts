@@ -16,6 +16,28 @@ export type ContrastVeilTone = 'light' | 'dark';
 
 export type ReorderDirection = 'up' | 'down';
 
+export type OrphanAlign = 'center' | 'left';
+
+export type SectionOrphanAlign = 'inherit' | 'center' | 'left';
+
+export const MIN_FONT_SCALE = 0.65;
+export const MAX_FONT_SCALE = 1.6;
+export const FONT_SCALE_STEP = 0.05;
+
+export function clampFontScale(value: number): number {
+  const clamped = Math.max(MIN_FONT_SCALE, Math.min(MAX_FONT_SCALE, value));
+  return Math.round(clamped * 20) / 20;
+}
+
+export type AiStylePreset = 'dark-fantasy' | 'shinobi-ink' | 'custom';
+
+export type AiProviderId =
+  | 'gemini'
+  | 'openai'
+  | 'sd-webui'
+  | 'comfyui'
+  | 'openai-compatible';
+
 export interface PaddingConfig {
   top: number;
   right: number;
@@ -52,6 +74,9 @@ export interface Skill {
   description: string; // supporte les retours à la ligne
   iconDataUrl: string | null; // image carrée redimensionnée 160x160 côté client
   isFeatured?: boolean; // ex: compétence signature pleine largeur
+  fontScale?: number; // rétrocompatibilité : facteur commun (0.65 à 1.6)
+  titleFontScale?: number; // facteur de taille du titre propre à la compétence (0.65 à 1.6)
+  descFontScale?: number; // facteur de taille de la description propre à la compétence (0.65 à 1.6)
 }
 
 export interface StatItem {
@@ -66,6 +91,10 @@ export interface Section {
   columnTarget: ColumnTarget; // page gauche/droite en mode Grimoire
   columnsCount: ColumnsCount; // nombre de colonnes internes de compétences
   skills: Skill[];
+  fontScale?: number; // rétrocompatibilité : facteur commun de la section (0.65 à 1.6)
+  titleFontScale?: number; // facteur de taille des titres de la section (0.65 à 1.6)
+  descFontScale?: number; // facteur de taille des descriptions de la section (0.65 à 1.6)
+  orphanAlign?: SectionOrphanAlign; // alignement des compétences orphelines (défaut 'inherit')
 }
 
 export interface CharacterSheet {
@@ -79,11 +108,16 @@ export interface CharacterSheet {
   stats: StatItem[];
   sections: Section[];
 
-  // Champs optionnels rétrocompatibles (multi-fiches & moteur de thèmes hybride)
+  // Champs optionnels rétrocompatibles (multi-fiches, thèmes, alignement & taille de police)
   characterName?: string;
   themeId?: string;
   runeAccent?: RuneAccent;
   customThemeConfig?: CustomThemeConfig;
+  skillFontScale?: number; // rétrocompatibilité : facteur global commun (0.65 à 1.6)
+  skillTitleFontScale?: number; // facteur global des titres de compétences (0.65 à 1.6)
+  skillDescFontScale?: number; // facteur global des descriptions de compétences (0.65 à 1.6)
+  orphanAlign?: OrphanAlign; // alignement par défaut des compétences orphelines (défaut 'center')
+  statsOrphanAlign?: OrphanAlign; // alignement de la dernière statistique orpheline (défaut 'center')
 }
 
 export type SkillPatch = Partial<Omit<Skill, 'id'>>;
@@ -103,6 +137,11 @@ export type SheetMetaPatch = Partial<
     | 'statsTitle'
     | 'runeAccent'
     | 'customThemeConfig'
+    | 'skillFontScale'
+    | 'skillTitleFontScale'
+    | 'skillDescFontScale'
+    | 'orphanAlign'
+    | 'statsOrphanAlign'
   >
 >;
 

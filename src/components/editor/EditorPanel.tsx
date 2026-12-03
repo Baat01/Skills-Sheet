@@ -39,6 +39,7 @@ import {
 import {
   saveLibraryToLocalDisk,
   saveSheetToLocalDisk,
+  type LocalCapabilities,
 } from '../../utils/localDiskSync';
 import {
   downloadSheetAsJson,
@@ -57,7 +58,7 @@ export type EditorTab = 'appearance' | 'sections';
 export interface EditorPanelProps {
   onCollapse: () => void;
   sheetRef: RefObject<HTMLDivElement | null>;
-  isLocalDiskAvailable: boolean;
+  localCapabilities: LocalCapabilities;
   onSyncFromDisk: () => Promise<{ sheetsCount: number; skillsCount: number }>;
 }
 
@@ -71,9 +72,10 @@ interface ActionFeedback {
 export function EditorPanel({
   onCollapse,
   sheetRef,
-  isLocalDiskAvailable,
+  localCapabilities,
   onSyncFromDisk,
 }: EditorPanelProps) {
+  const isLocalDiskAvailable = import.meta.env.DEV && localCapabilities.available;
   const sheet = useActiveSheet();
   const sheets = useSheetStore((state) => state.sheets);
   const savedSkills = useSheetStore((state) => state.savedSkills);
@@ -495,7 +497,7 @@ export function EditorPanel({
               <StatsEditor />
             </div>
           ) : (
-            <SectionsEditor />
+            <SectionsEditor localCapabilities={localCapabilities} />
           )}
         </div>
 

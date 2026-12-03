@@ -8,7 +8,9 @@ import {
 } from '../types/sheet';
 import {
   SECTION_DENSITY_CLASSES,
-  getSkillGridColumnsClass,
+  getSkillFlexContainerStyle,
+  getSkillFlexItemStyle,
+  resolveOrphanJustifyClass,
   splitSectionsForDoublePage,
 } from './layoutHelpers';
 
@@ -29,15 +31,19 @@ function getObjectFitClass(fitMode: BackgroundFitMode): string {
 
 function CustomSectionBlock({
   section,
-  density,
+  sheet,
   textTone,
 }: {
   section: Section;
-  density: CharacterSheet['layoutDensity'];
+  sheet: CharacterSheet;
   textTone: 'dark' | 'light';
 }) {
+  const density = sheet.layoutDensity;
   const densityClasses = SECTION_DENSITY_CLASSES[density];
-  const gridColsClass = getSkillGridColumnsClass(section.columnsCount);
+  const orphanJustifyClass = resolveOrphanJustifyClass(
+    section.orphanAlign,
+    sheet.orphanAlign
+  );
   const titleColorClass =
     textTone === 'light' ? 'text-parchment-100' : 'text-[#140f0b]';
   const emptyColorClass =
@@ -53,24 +59,32 @@ function CustomSectionBlock({
           titleColorClass,
         ].join(' ')}
       >
-        {section.title}
+        {section.title.replace(/\s+:$/, '\u00A0:')}
       </h2>
 
       {section.skills.length > 0 ? (
         <div
-          className={[
-            'grid items-start',
-            gridColsClass,
-            densityClasses.skillGridGapClass,
-          ].join(' ')}
+          className={`flex flex-wrap ${orphanJustifyClass} items-start`}
+          style={getSkillFlexContainerStyle(density)}
         >
           {section.skills.map((skill) => (
             <SkillCard
               key={skill.id}
               skill={skill}
               density={density}
+              sectionId={section.id}
+              sheetFontScale={sheet.skillFontScale}
+              sheetTitleFontScale={sheet.skillTitleFontScale}
+              sheetDescFontScale={sheet.skillDescFontScale}
+              sectionFontScale={section.fontScale}
+              sectionTitleFontScale={section.titleFontScale}
+              sectionDescFontScale={section.descFontScale}
               variant="neutral"
               textTone={textTone}
+              style={getSkillFlexItemStyle(
+                section.columnsCount,
+                skill.isFeatured
+              )}
             />
           ))}
         </div>
@@ -202,7 +216,7 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                     <CustomSectionBlock
                       key={section.id}
                       section={section}
-                      density={sheet.layoutDensity}
+                      sheet={sheet}
                       textTone={textTone}
                     />
                   ))}
@@ -216,6 +230,7 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                       density={sheet.layoutDensity}
                       columns={sheet.stats.length >= 4 ? 2 : 1}
                       align="center"
+                      orphanAlign={sheet.statsOrphanAlign}
                       textTone={textTone}
                     />
                   </div>
@@ -228,7 +243,7 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                     <CustomSectionBlock
                       key={section.id}
                       section={section}
-                      density={sheet.layoutDensity}
+                      sheet={sheet}
                       textTone={textTone}
                     />
                   ))}
@@ -240,8 +255,9 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                       title={sheet.statsTitle}
                       stats={sheet.stats}
                       density={sheet.layoutDensity}
-                      columns={sheet.stats.length >= 6 ? 2 : 1}
-                      align="left"
+                      columns={sheet.stats.length >= 4 ? 2 : 1}
+                      align="center"
+                      orphanAlign={sheet.statsOrphanAlign}
                       textTone={textTone}
                     />
                   </div>
@@ -258,6 +274,7 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                     density={sheet.layoutDensity}
                     columns={1}
                     align="left"
+                    orphanAlign={sheet.statsOrphanAlign}
                     textTone={textTone}
                   />
                 </div>
@@ -279,7 +296,7 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                   >
                     <CustomSectionBlock
                       section={section}
-                      density={sheet.layoutDensity}
+                      sheet={sheet}
                       textTone={textTone}
                     />
                   </div>
@@ -294,6 +311,7 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                     density={sheet.layoutDensity}
                     columns={1}
                     align="left"
+                    orphanAlign={sheet.statsOrphanAlign}
                     textTone={textTone}
                   />
                 </div>
@@ -309,6 +327,7 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                 density={sheet.layoutDensity}
                 columns={sheet.stats.length >= 4 ? 2 : 1}
                 align="center"
+                orphanAlign={sheet.statsOrphanAlign}
                 textTone={textTone}
               />
             </div>

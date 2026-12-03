@@ -17,8 +17,18 @@ import {
   X,
 } from 'lucide-react';
 import { useActiveSheet, useSheetStore } from '../../store/useSheetStore';
-import type { ColumnTarget, ColumnsCount } from '../../types/sheet';
+import type {
+  ColumnTarget,
+  ColumnsCount,
+  SectionOrphanAlign,
+} from '../../types/sheet';
+import type { LocalCapabilities } from '../../utils/localDiskSync';
+import { FontScaleControl } from './FontScaleControl';
 import { IconUploader } from './IconUploader';
+
+export interface SectionsEditorProps {
+  localCapabilities?: LocalCapabilities;
+}
 
 const COLUMN_TARGET_OPTIONS: readonly {
   value: ColumnTarget;
@@ -32,17 +42,41 @@ const COLUMN_TARGET_OPTIONS: readonly {
 
 const COLUMNS_COUNT_OPTIONS: readonly ColumnsCount[] = [1, 2, 3];
 
-export function SectionsEditor() {
+const SECTION_ORPHAN_ALIGN_OPTIONS: readonly {
+  value: SectionOrphanAlign;
+  label: string;
+}[] = [
+  { value: 'inherit', label: 'Hériter' },
+  { value: 'center', label: 'Centré' },
+  { value: 'left', label: 'À gauche' },
+];
+
+export function SectionsEditor({ localCapabilities }: SectionsEditorProps) {
   const sheet = useActiveSheet();
   const savedSkills = useSheetStore((state) => state.savedSkills);
 
   const addSection = useSheetStore((state) => state.addSection);
   const updateSection = useSheetStore((state) => state.updateSection);
+  const setSectionOrphanAlign = useSheetStore(
+    (state) => state.setSectionOrphanAlign
+  );
+  const setSectionTitleFontScale = useSheetStore(
+    (state) => state.setSectionTitleFontScale
+  );
+  const setSectionDescFontScale = useSheetStore(
+    (state) => state.setSectionDescFontScale
+  );
   const deleteSection = useSheetStore((state) => state.deleteSection);
   const reorderSection = useSheetStore((state) => state.reorderSection);
 
   const addSkill = useSheetStore((state) => state.addSkill);
   const updateSkill = useSheetStore((state) => state.updateSkill);
+  const setSkillTitleFontScale = useSheetStore(
+    (state) => state.setSkillTitleFontScale
+  );
+  const setSkillDescFontScale = useSheetStore(
+    (state) => state.setSkillDescFontScale
+  );
   const duplicateSkill = useSheetStore((state) => state.duplicateSkill);
   const deleteSkill = useSheetStore((state) => state.deleteSkill);
   const reorderSkill = useSheetStore((state) => state.reorderSkill);
@@ -237,6 +271,20 @@ export function SectionsEditor() {
                     <span className="shrink-0 text-[10px] text-slate-500 font-mono">
                       {targetShort}·{section.columnsCount}c
                     </span>
+                    {(() => {
+                      const tPct = Math.round(
+                        (section.titleFontScale ?? section.fontScale ?? 1) * 100
+                      );
+                      const dPct = Math.round(
+                        (section.descFontScale ?? section.fontScale ?? 1) * 100
+                      );
+                      if (tPct === 100 && dPct === 100) return null;
+                      return (
+                        <span className="shrink-0 rounded bg-amber-500/15 px-1 text-[9.5px] font-mono text-amber-300">
+                          {tPct === dPct ? `${tPct}%` : `T${tPct}/A${dPct}`}
+                        </span>
+                      );
+                    })()}
                   </button>
 
                   <div className="flex items-center shrink-0">
@@ -347,6 +395,75 @@ export function SectionsEditor() {
                           </div>
                         </div>
                       </div>
+
+                      {/* Alignement des compétences orphelines de la section */}
+                      <div>
+                        <span className="block text-[10px] font-medium text-slate-500 mb-1">
+                          Alignement orphelins
+                        </span>
+                        <div
+                          role="group"
+                          aria-label={`Alignement des orphelins de ${section.title}`}
+                          className="grid grid-cols-3 gap-0.5 rounded border border-slate-800 bg-slate-950/90 p-0.5"
+                        >
+                          {SECTION_ORPHAN_ALIGN_OPTIONS.map((option) => {
+                            const currentAlign =
+                              section.orphanAlign ?? 'inherit';
+                            return (
+                              <button
+                                key={option.value}
+                                type="button"
+                                onClick={() =>
+                                  setSectionOrphanAlign(
+                                    section.id,
+                                    option.value
+                                  )
+                                }
+                                className={[
+                                  'rounded py-1 text-[11px] transition-colors',
+                                  currentAlign === option.value
+                                    ? 'bg-slate-800 text-amber-200 font-medium'
+                                    : 'text-slate-400 hover:text-slate-200',
+                                ].join(' ')}
+                              >
+                                {option.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Taille de police de la section (Titre & Texte séparés) */}
+                      <div className="space-y-1.5 pt-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-amber-200/80">
+                            Taille titres section
+                          </span>
+                          <FontScaleControl
+                            prefix="T"
+                            value={section.titleFontScale ?? section.fontScale}
+                            onChange={(scale) =>
+                              setSectionTitleFontScale(section.id, scale)
+                            }
+                            label={`Taille des titres de ${section.title}`}
+                            compact
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-400">
+                            Taille texte section
+                          </span>
+                          <FontScaleControl
+                            prefix="A"
+                            value={section.descFontScale ?? section.fontScale}
+                            onChange={(scale) =>
+                              setSectionDescFontScale(section.id, scale)
+                            }
+                            label={`Taille des descriptions de ${section.title}`}
+                            compact
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     {/* Liste des compétences de la section */}
@@ -374,6 +491,9 @@ export function SectionsEditor() {
                                 <IconUploader
                                   value={skill.iconDataUrl}
                                   skillName={skill.name}
+                                  skillDescription={skill.description}
+                                  sheetTheme={sheet.theme}
+                                  localCapabilities={localCapabilities}
                                   onChange={(iconDataUrl) =>
                                     updateSkill(section.id, skill.id, {
                                       iconDataUrl,
@@ -533,43 +653,89 @@ export function SectionsEditor() {
                                 className="w-full rounded border border-slate-800 bg-slate-900/90 px-2 py-1.5 text-xs leading-relaxed text-slate-200 placeholder-slate-600 focus:border-amber-500/70 focus:outline-none resize-y"
                               />
 
-                              {/* Déplacement vers une autre section */}
-                              {sheet.sections.length > 1 && (
-                                <div className="flex items-center justify-end gap-1.5">
-                                  <label className="text-[10px] text-slate-500">
-                                    Déplacer vers :
-                                  </label>
-                                  <select
-                                    value={section.id}
-                                    onChange={(e) => {
-                                      const destinationId = e.target.value;
-                                      if (destinationId !== section.id) {
-                                        moveSkillToSection(
-                                          section.id,
-                                          destinationId,
-                                          skill.id
-                                        );
-                                        setOpenSections((prev) => ({
-                                          ...prev,
-                                          [destinationId]: true,
-                                        }));
+                              {/* Pied de carte compétence : taille Titre & Texte + déplacement inter-sections */}
+                              <div className="space-y-1.5 pt-0.5">
+                                <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-[10px] text-amber-200/75">
+                                      Titre
+                                    </span>
+                                    <FontScaleControl
+                                      prefix="T"
+                                      value={
+                                        skill.titleFontScale ?? skill.fontScale
                                       }
-                                    }}
-                                    aria-label={`Déplacer ${skill.name} vers une autre section`}
-                                    className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-300 focus:border-amber-500/70 focus:outline-none max-w-[175px]"
-                                  >
-                                    {sheet.sections.map((targetSec) => (
-                                      <option
-                                        key={targetSec.id}
-                                        value={targetSec.id}
-                                      >
-                                        {targetSec.title ||
-                                          'Section sans titre'}
-                                      </option>
-                                    ))}
-                                  </select>
+                                      onChange={(scale) =>
+                                        setSkillTitleFontScale(
+                                          section.id,
+                                          skill.id,
+                                          scale
+                                        )
+                                      }
+                                      label={`Taille du titre de ${skill.name}`}
+                                      compact
+                                    />
+                                  </div>
+
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-[10px] text-slate-400">
+                                      Texte
+                                    </span>
+                                    <FontScaleControl
+                                      prefix="A"
+                                      value={
+                                        skill.descFontScale ?? skill.fontScale
+                                      }
+                                      onChange={(scale) =>
+                                        setSkillDescFontScale(
+                                          section.id,
+                                          skill.id,
+                                          scale
+                                        )
+                                      }
+                                      label={`Taille de la description de ${skill.name}`}
+                                      compact
+                                    />
+                                  </div>
                                 </div>
-                              )}
+
+                                {sheet.sections.length > 1 && (
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <label className="text-[10px] text-slate-500">
+                                      Section :
+                                    </label>
+                                    <select
+                                      value={section.id}
+                                      onChange={(e) => {
+                                        const destinationId = e.target.value;
+                                        if (destinationId !== section.id) {
+                                          moveSkillToSection(
+                                            section.id,
+                                            destinationId,
+                                            skill.id
+                                          );
+                                          setOpenSections((prev) => ({
+                                            ...prev,
+                                            [destinationId]: true,
+                                          }));
+                                        }
+                                      }}
+                                      aria-label={`Déplacer ${skill.name} vers une autre section`}
+                                      className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-300 focus:border-amber-500/70 focus:outline-none max-w-[160px]"
+                                    >
+                                      {sheet.sections.map((targetSec) => (
+                                        <option
+                                          key={targetSec.id}
+                                          value={targetSec.id}
+                                        >
+                                          {targetSec.title ||
+                                            'Section sans titre'}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           );
                         })

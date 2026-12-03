@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { createBlankSheet, createDemoSheet } from '../data/demoSheet';
 import {
   DEFAULT_CUSTOM_THEME_CONFIG,
+  clampFontScale,
   type BackgroundFitMode,
   type CharacterSheet,
   type ColumnTarget,
@@ -13,10 +14,12 @@ import {
   type JsonImportResult,
   type LayoutDensity,
   type LibraryImportResult,
+  type OrphanAlign,
   type ReorderDirection,
   type RuneAccent,
   type SavedSkill,
   type Section,
+  type SectionOrphanAlign,
   type SectionPatch,
   type SheetMetaPatch,
   type SheetTheme,
@@ -54,6 +57,18 @@ const VALID_FIT_MODES: readonly BackgroundFitMode[] = [
   'contain',
 ];
 const VALID_VEIL_TONES: readonly ContrastVeilTone[] = ['light', 'dark'];
+const VALID_ORPHAN_ALIGNS: readonly OrphanAlign[] = ['center', 'left'];
+const VALID_SECTION_ORPHAN_ALIGNS: readonly SectionOrphanAlign[] = [
+  'inherit',
+  'center',
+  'left',
+];
+
+function normalizeOptionalScale(scale: number | undefined): number | undefined {
+  if (scale === undefined) return undefined;
+  const clamped = clampFontScale(scale);
+  return Math.abs(clamped - 1) < 0.001 ? undefined : clamped;
+}
 
 function generateId(prefix: string): string {
   if (
@@ -315,6 +330,18 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
         ...(typeof rawSkill.isFeatured === 'boolean'
           ? { isFeatured: rawSkill.isFeatured }
           : {}),
+        ...(typeof rawSkill.fontScale === 'number' &&
+        Number.isFinite(rawSkill.fontScale)
+          ? { fontScale: clampFontScale(rawSkill.fontScale) }
+          : {}),
+        ...(typeof rawSkill.titleFontScale === 'number' &&
+        Number.isFinite(rawSkill.titleFontScale)
+          ? { titleFontScale: clampFontScale(rawSkill.titleFontScale) }
+          : {}),
+        ...(typeof rawSkill.descFontScale === 'number' &&
+        Number.isFinite(rawSkill.descFontScale)
+          ? { descFontScale: clampFontScale(rawSkill.descFontScale) }
+          : {}),
       });
     }
 
@@ -327,6 +354,21 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
       columnTarget: rawSection.columnTarget,
       columnsCount: rawSection.columnsCount,
       skills,
+      ...(typeof rawSection.fontScale === 'number' &&
+      Number.isFinite(rawSection.fontScale)
+        ? { fontScale: clampFontScale(rawSection.fontScale) }
+        : {}),
+      ...(typeof rawSection.titleFontScale === 'number' &&
+      Number.isFinite(rawSection.titleFontScale)
+        ? { titleFontScale: clampFontScale(rawSection.titleFontScale) }
+        : {}),
+      ...(typeof rawSection.descFontScale === 'number' &&
+      Number.isFinite(rawSection.descFontScale)
+        ? { descFontScale: clampFontScale(rawSection.descFontScale) }
+        : {}),
+      ...(isOneOf(rawSection.orphanAlign, VALID_SECTION_ORPHAN_ALIGNS)
+        ? { orphanAlign: rawSection.orphanAlign }
+        : {}),
     });
   }
 
@@ -354,6 +396,24 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
       : {}),
     ...(parseCustomThemeConfig(parsed.customThemeConfig)
       ? { customThemeConfig: parseCustomThemeConfig(parsed.customThemeConfig) }
+      : {}),
+    ...(typeof parsed.skillFontScale === 'number' &&
+    Number.isFinite(parsed.skillFontScale)
+      ? { skillFontScale: clampFontScale(parsed.skillFontScale) }
+      : {}),
+    ...(typeof parsed.skillTitleFontScale === 'number' &&
+    Number.isFinite(parsed.skillTitleFontScale)
+      ? { skillTitleFontScale: clampFontScale(parsed.skillTitleFontScale) }
+      : {}),
+    ...(typeof parsed.skillDescFontScale === 'number' &&
+    Number.isFinite(parsed.skillDescFontScale)
+      ? { skillDescFontScale: clampFontScale(parsed.skillDescFontScale) }
+      : {}),
+    ...(isOneOf(parsed.orphanAlign, VALID_ORPHAN_ALIGNS)
+      ? { orphanAlign: parsed.orphanAlign }
+      : {}),
+    ...(isOneOf(parsed.statsOrphanAlign, VALID_ORPHAN_ALIGNS)
+      ? { statsOrphanAlign: parsed.statsOrphanAlign }
       : {}),
   };
 
@@ -469,6 +529,51 @@ export interface SheetStoreActions {
   setRuneAccent: (accent: RuneAccent) => void;
   setCustomBackgroundUrl: (url: string | undefined) => void;
   updateCustomThemeConfig: (patch: Partial<CustomThemeConfig>) => void;
+  setSheetOrphanAlign: (align: OrphanAlign) => void;
+  setStatsOrphanAlign: (align: OrphanAlign) => void;
+  setSectionOrphanAlign: (sectionId: string, align: SectionOrphanAlign) => void;
+  setSheetSkillFontScale: (scale: number | undefined) => void;
+  setSheetSkillTitleFontScale: (scale: number | undefined) => void;
+  setSheetSkillDescFontScale: (scale: number | undefined) => void;
+  setSectionFontScale: (sectionId: string, scale: number | undefined) => void;
+  setSectionTitleFontScale: (
+    sectionId: string,
+    scale: number | undefined
+  ) => void;
+  setSectionDescFontScale: (
+    sectionId: string,
+    scale: number | undefined
+  ) => void;
+  setSkillFontScale: (
+    sectionId: string,
+    skillId: string,
+    scale: number | undefined
+  ) => void;
+  setSkillTitleFontScale: (
+    sectionId: string,
+    skillId: string,
+    scale: number | undefined
+  ) => void;
+  setSkillDescFontScale: (
+    sectionId: string,
+    skillId: string,
+    scale: number | undefined
+  ) => void;
+  stepSkillFontScale: (
+    sectionId: string,
+    skillId: string,
+    delta: number
+  ) => void;
+  stepSkillTitleFontScale: (
+    sectionId: string,
+    skillId: string,
+    delta: number
+  ) => void;
+  stepSkillDescFontScale: (
+    sectionId: string,
+    skillId: string,
+    delta: number
+  ) => void;
 
   // Sections (CRUD + réordonnancement)
   addSection: (section?: Partial<Omit<Section, 'id' | 'skills'>>) => string;
@@ -808,6 +913,163 @@ export const useSheetStore = create<SheetStore>()(
             };
           })
         );
+      },
+
+      setSheetOrphanAlign: (orphanAlign) => {
+        get().updateSheetMeta({ orphanAlign });
+      },
+
+      setStatsOrphanAlign: (statsOrphanAlign) => {
+        get().updateSheetMeta({ statsOrphanAlign });
+      },
+
+      setSectionOrphanAlign: (sectionId, orphanAlign) => {
+        get().updateSection(sectionId, {
+          orphanAlign: orphanAlign === 'inherit' ? undefined : orphanAlign,
+        });
+      },
+
+      setSheetSkillFontScale: (scale) => {
+        get().updateSheetMeta({
+          skillFontScale: normalizeOptionalScale(scale),
+        });
+      },
+
+      setSheetSkillTitleFontScale: (scale) => {
+        const active = selectActiveSheet(get());
+        const normalized = normalizeOptionalScale(scale);
+        if (active.skillFontScale !== undefined) {
+          get().updateSheetMeta({
+            skillTitleFontScale: normalized,
+            skillDescFontScale:
+              active.skillDescFontScale ?? active.skillFontScale,
+            skillFontScale: undefined,
+          });
+          return;
+        }
+        get().updateSheetMeta({ skillTitleFontScale: normalized });
+      },
+
+      setSheetSkillDescFontScale: (scale) => {
+        const active = selectActiveSheet(get());
+        const normalized = normalizeOptionalScale(scale);
+        if (active.skillFontScale !== undefined) {
+          get().updateSheetMeta({
+            skillTitleFontScale:
+              active.skillTitleFontScale ?? active.skillFontScale,
+            skillDescFontScale: normalized,
+            skillFontScale: undefined,
+          });
+          return;
+        }
+        get().updateSheetMeta({ skillDescFontScale: normalized });
+      },
+
+      setSectionFontScale: (sectionId, scale) => {
+        get().updateSection(sectionId, {
+          fontScale: normalizeOptionalScale(scale),
+        });
+      },
+
+      setSectionTitleFontScale: (sectionId, scale) => {
+        const active = selectActiveSheet(get());
+        const section = active.sections.find((s) => s.id === sectionId);
+        if (!section) return;
+        const normalized = normalizeOptionalScale(scale);
+        if (section.fontScale !== undefined) {
+          get().updateSection(sectionId, {
+            titleFontScale: normalized,
+            descFontScale: section.descFontScale ?? section.fontScale,
+            fontScale: undefined,
+          });
+          return;
+        }
+        get().updateSection(sectionId, { titleFontScale: normalized });
+      },
+
+      setSectionDescFontScale: (sectionId, scale) => {
+        const active = selectActiveSheet(get());
+        const section = active.sections.find((s) => s.id === sectionId);
+        if (!section) return;
+        const normalized = normalizeOptionalScale(scale);
+        if (section.fontScale !== undefined) {
+          get().updateSection(sectionId, {
+            titleFontScale: section.titleFontScale ?? section.fontScale,
+            descFontScale: normalized,
+            fontScale: undefined,
+          });
+          return;
+        }
+        get().updateSection(sectionId, { descFontScale: normalized });
+      },
+
+      setSkillFontScale: (sectionId, skillId, scale) => {
+        get().updateSkill(sectionId, skillId, {
+          fontScale: normalizeOptionalScale(scale),
+        });
+      },
+
+      setSkillTitleFontScale: (sectionId, skillId, scale) => {
+        const active = selectActiveSheet(get());
+        const section = active.sections.find((s) => s.id === sectionId);
+        const skill = section?.skills.find((k) => k.id === skillId);
+        if (!skill) return;
+        const normalized = normalizeOptionalScale(scale);
+        if (skill.fontScale !== undefined) {
+          get().updateSkill(sectionId, skillId, {
+            titleFontScale: normalized,
+            descFontScale: skill.descFontScale ?? skill.fontScale,
+            fontScale: undefined,
+          });
+          return;
+        }
+        get().updateSkill(sectionId, skillId, { titleFontScale: normalized });
+      },
+
+      setSkillDescFontScale: (sectionId, skillId, scale) => {
+        const active = selectActiveSheet(get());
+        const section = active.sections.find((s) => s.id === sectionId);
+        const skill = section?.skills.find((k) => k.id === skillId);
+        if (!skill) return;
+        const normalized = normalizeOptionalScale(scale);
+        if (skill.fontScale !== undefined) {
+          get().updateSkill(sectionId, skillId, {
+            titleFontScale: skill.titleFontScale ?? skill.fontScale,
+            descFontScale: normalized,
+            fontScale: undefined,
+          });
+          return;
+        }
+        get().updateSkill(sectionId, skillId, { descFontScale: normalized });
+      },
+
+      stepSkillFontScale: (sectionId, skillId, delta) => {
+        const activeSheet = selectActiveSheet(get());
+        const section = activeSheet.sections.find((s) => s.id === sectionId);
+        const skill = section?.skills.find((k) => k.id === skillId);
+        if (!skill) return;
+        const nextScale = clampFontScale((skill.fontScale ?? 1) + delta);
+        get().setSkillFontScale(sectionId, skillId, nextScale);
+      },
+
+      stepSkillTitleFontScale: (sectionId, skillId, delta) => {
+        const activeSheet = selectActiveSheet(get());
+        const section = activeSheet.sections.find((s) => s.id === sectionId);
+        const skill = section?.skills.find((k) => k.id === skillId);
+        if (!skill) return;
+        const current = skill.titleFontScale ?? skill.fontScale ?? 1;
+        const nextScale = clampFontScale(current + delta);
+        get().setSkillTitleFontScale(sectionId, skillId, nextScale);
+      },
+
+      stepSkillDescFontScale: (sectionId, skillId, delta) => {
+        const activeSheet = selectActiveSheet(get());
+        const section = activeSheet.sections.find((s) => s.id === sectionId);
+        const skill = section?.skills.find((k) => k.id === skillId);
+        if (!skill) return;
+        const current = skill.descFontScale ?? skill.fontScale ?? 1;
+        const nextScale = clampFontScale(current + delta);
+        get().setSkillDescFontScale(sectionId, skillId, nextScale);
       },
 
       // ─── Sections ───────────────────────────────────────────────────────────

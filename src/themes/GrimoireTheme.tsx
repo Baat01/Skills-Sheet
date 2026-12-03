@@ -4,7 +4,9 @@ import { StatsBlock } from '../components/canvas/StatsBlock';
 import type { CharacterSheet, RuneAccent, Section } from '../types/sheet';
 import {
   SECTION_DENSITY_CLASSES,
-  getSkillGridColumnsClass,
+  getSkillFlexContainerStyle,
+  getSkillFlexItemStyle,
+  resolveOrphanJustifyClass,
   splitSectionsForDoublePage,
 } from './layoutHelpers';
 
@@ -254,13 +256,17 @@ function SpineCornerCap({
 
 function GrimoireSectionBlock({
   section,
-  density,
+  sheet,
 }: {
   section: Section;
-  density: CharacterSheet['layoutDensity'];
+  sheet: CharacterSheet;
 }) {
+  const density = sheet.layoutDensity;
   const densityClasses = SECTION_DENSITY_CLASSES[density];
-  const gridColsClass = getSkillGridColumnsClass(section.columnsCount);
+  const orphanJustifyClass = resolveOrphanJustifyClass(
+    section.orphanAlign,
+    sheet.orphanAlign
+  );
 
   return (
     <section className="w-full">
@@ -276,19 +282,27 @@ function GrimoireSectionBlock({
 
       {section.skills.length > 0 ? (
         <div
-          className={[
-            'grid items-start',
-            gridColsClass,
-            densityClasses.skillGridGapClass,
-          ].join(' ')}
+          className={`flex flex-wrap ${orphanJustifyClass} items-start`}
+          style={getSkillFlexContainerStyle(density)}
         >
           {section.skills.map((skill) => (
             <SkillCard
               key={skill.id}
               skill={skill}
               density={density}
+              sectionId={section.id}
+              sheetFontScale={sheet.skillFontScale}
+              sheetTitleFontScale={sheet.skillTitleFontScale}
+              sheetDescFontScale={sheet.skillDescFontScale}
+              sectionFontScale={section.fontScale}
+              sectionTitleFontScale={section.titleFontScale}
+              sectionDescFontScale={section.descFontScale}
               variant="grimoire"
               textTone="dark"
+              style={getSkillFlexItemStyle(
+                section.columnsCount,
+                skill.isFeatured
+              )}
             />
           ))}
         </div>
@@ -554,7 +568,7 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
                   <GrimoireSectionBlock
                     key={section.id}
                     section={section}
-                    density={sheet.layoutDensity}
+                    sheet={sheet}
                   />
                 ))}
               </div>
@@ -567,6 +581,7 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
                     density={sheet.layoutDensity}
                     columns={sheet.stats.length >= 4 ? 2 : 1}
                     align="center"
+                    orphanAlign={sheet.statsOrphanAlign}
                   />
                 </div>
               )}
@@ -584,7 +599,7 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
                   <GrimoireSectionBlock
                     key={section.id}
                     section={section}
-                    density={sheet.layoutDensity}
+                    sheet={sheet}
                   />
                 ))}
               </div>
@@ -597,6 +612,7 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
                     density={sheet.layoutDensity}
                     columns={sheet.stats.length >= 4 ? 2 : 1}
                     align="center"
+                    orphanAlign={sheet.statsOrphanAlign}
                   />
                 </div>
               )}
@@ -652,6 +668,7 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
                   density={sheet.layoutDensity}
                   columns={sheet.stats.length >= 3 ? 2 : 1}
                   align="center"
+                  orphanAlign={sheet.statsOrphanAlign}
                 />
               </div>
             </div>

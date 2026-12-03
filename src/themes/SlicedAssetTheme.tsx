@@ -4,7 +4,9 @@ import { StatsBlock } from '../components/canvas/StatsBlock';
 import type { CharacterSheet, Section } from '../types/sheet';
 import {
   SECTION_DENSITY_CLASSES,
-  getSkillGridColumnsClass,
+  getSkillFlexContainerStyle,
+  getSkillFlexItemStyle,
+  resolveOrphanJustifyClass,
   splitSectionsForDoublePage,
 } from './layoutHelpers';
 import type { SliceAssetConfig } from './registry';
@@ -17,17 +19,21 @@ export interface SlicedAssetThemeProps {
 
 function SlicedSection({
   section,
-  density,
+  sheet,
   cardVariant,
   textTone,
 }: {
   section: Section;
-  density: CharacterSheet['layoutDensity'];
+  sheet: CharacterSheet;
   cardVariant: SkillCardVariant;
   textTone: 'dark' | 'light';
 }) {
+  const density = sheet.layoutDensity;
   const densityClasses = SECTION_DENSITY_CLASSES[density];
-  const gridColsClass = getSkillGridColumnsClass(section.columnsCount);
+  const orphanJustifyClass = resolveOrphanJustifyClass(
+    section.orphanAlign,
+    sheet.orphanAlign
+  );
   const titleColor =
     textTone === 'light' ? 'text-parchment-100' : 'text-[#140f0b]';
 
@@ -41,24 +47,32 @@ function SlicedSection({
           titleColor,
         ].join(' ')}
       >
-        {section.title}
+        {section.title.replace(/\s+:$/, '\u00A0:')}
       </h2>
 
       {section.skills.length > 0 ? (
         <div
-          className={[
-            'grid items-start',
-            gridColsClass,
-            densityClasses.skillGridGapClass,
-          ].join(' ')}
+          className={`flex flex-wrap ${orphanJustifyClass} items-start`}
+          style={getSkillFlexContainerStyle(density)}
         >
           {section.skills.map((skill) => (
             <SkillCard
               key={skill.id}
               skill={skill}
               density={density}
+              sectionId={section.id}
+              sheetFontScale={sheet.skillFontScale}
+              sheetTitleFontScale={sheet.skillTitleFontScale}
+              sheetDescFontScale={sheet.skillDescFontScale}
+              sectionFontScale={section.fontScale}
+              sectionTitleFontScale={section.titleFontScale}
+              sectionDescFontScale={section.descFontScale}
               variant={cardVariant}
               textTone={textTone}
+              style={getSkillFlexItemStyle(
+                section.columnsCount,
+                skill.isFeatured
+              )}
             />
           ))}
         </div>
@@ -192,7 +206,7 @@ export function SlicedAssetTheme({
                     <SlicedSection
                       key={section.id}
                       section={section}
-                      density={sheet.layoutDensity}
+                      sheet={sheet}
                       cardVariant={cardVariant}
                       textTone={slices.textTone}
                     />
@@ -206,6 +220,7 @@ export function SlicedAssetTheme({
                       density={sheet.layoutDensity}
                       columns={sheet.stats.length >= 4 ? 2 : 1}
                       align="center"
+                      orphanAlign={sheet.statsOrphanAlign}
                       textTone={slices.textTone}
                     />
                   </div>
@@ -218,7 +233,7 @@ export function SlicedAssetTheme({
                     <SlicedSection
                       key={section.id}
                       section={section}
-                      density={sheet.layoutDensity}
+                      sheet={sheet}
                       cardVariant={cardVariant}
                       textTone={slices.textTone}
                     />
@@ -230,8 +245,9 @@ export function SlicedAssetTheme({
                       title={sheet.statsTitle}
                       stats={sheet.stats}
                       density={sheet.layoutDensity}
-                      columns={sheet.stats.length >= 6 ? 2 : 1}
-                      align="left"
+                      columns={sheet.stats.length >= 4 ? 2 : 1}
+                      align="center"
+                      orphanAlign={sheet.statsOrphanAlign}
                       textTone={slices.textTone}
                     />
                   </div>
@@ -248,6 +264,7 @@ export function SlicedAssetTheme({
                     density={sheet.layoutDensity}
                     columns={1}
                     align="left"
+                    orphanAlign={sheet.statsOrphanAlign}
                     textTone={slices.textTone}
                   />
                 </div>
@@ -269,7 +286,7 @@ export function SlicedAssetTheme({
                   >
                     <SlicedSection
                       section={section}
-                      density={sheet.layoutDensity}
+                      sheet={sheet}
                       cardVariant={cardVariant}
                       textTone={slices.textTone}
                     />
@@ -285,6 +302,7 @@ export function SlicedAssetTheme({
                     density={sheet.layoutDensity}
                     columns={1}
                     align="left"
+                    orphanAlign={sheet.statsOrphanAlign}
                     textTone={slices.textTone}
                   />
                 </div>
@@ -300,6 +318,7 @@ export function SlicedAssetTheme({
                 density={sheet.layoutDensity}
                 columns={sheet.stats.length >= 4 ? 2 : 1}
                 align="center"
+                orphanAlign={sheet.statsOrphanAlign}
                 textTone={slices.textTone}
               />
             </div>

@@ -9,7 +9,10 @@ import {
 import { SheetCanvas } from './components/canvas/SheetCanvas';
 import { EditorPanel } from './components/editor/EditorPanel';
 import { useActiveSheet, useSheetStore } from './store/useSheetStore';
-import { fetchLocalDiskSnapshot } from './utils/localDiskSync';
+import {
+  fetchLocalDiskSnapshot,
+  type LocalCapabilities,
+} from './utils/localDiskSync';
 
 function clampZoom(value: number): number {
   return Math.round(Math.max(0.5, Math.min(1.5, value)) * 100) / 100;
@@ -26,11 +29,16 @@ function App() {
   const [zoom, setZoom] = useState<number>(1);
   const [fitToScreen, setFitToScreen] = useState<boolean>(true);
   const [effectiveZoom, setEffectiveZoom] = useState<number>(1);
-  const [isLocalDiskAvailable, setIsLocalDiskAvailable] =
-    useState<boolean>(false);
+  const [localCapabilities, setLocalCapabilities] = useState<LocalCapabilities>(
+    {
+      available: false,
+      aiAvailable: false,
+      aiProvider: 'gemini',
+    }
+  );
   const sheetRef = useRef<HTMLDivElement | null>(null);
 
-  // Détection silencieuse du serveur local dev (`local-sheets/`) au démarrage
+  // Détection silencieuse du serveur local dev (`local-sheets/` + IA) au démarrage
   useEffect(() => {
     let cancelled = false;
 
@@ -38,7 +46,13 @@ function App() {
       const snapshot = await fetchLocalDiskSnapshot();
       if (cancelled || !snapshot.available) return;
 
-      setIsLocalDiskAvailable(true);
+      setLocalCapabilities({
+        available: snapshot.available,
+        aiAvailable: snapshot.aiAvailable,
+        aiProvider: snapshot.aiProvider,
+        aiModel: snapshot.aiModel,
+        providers: snapshot.providers,
+      });
       if (snapshot.sheets.length > 0) {
         mergeExternalSheets(snapshot.sheets, { overwriteExisting: false });
       }
@@ -55,7 +69,13 @@ function App() {
 
   const handleSyncFromDisk = useCallback(async () => {
     const snapshot = await fetchLocalDiskSnapshot();
-    setIsLocalDiskAvailable(snapshot.available);
+    setLocalCapabilities({
+      available: snapshot.available,
+      aiAvailable: snapshot.aiAvailable,
+      aiProvider: snapshot.aiProvider,
+      aiModel: snapshot.aiModel,
+      providers: snapshot.providers,
+    });
     if (!snapshot.available) {
       return { sheetsCount: 0, skillsCount: 0 };
     }
@@ -94,7 +114,7 @@ function App() {
         <EditorPanel
           onCollapse={() => setIsEditorOpen(false)}
           sheetRef={sheetRef}
-          isLocalDiskAvailable={isLocalDiskAvailable}
+          localCapabilities={localCapabilities}
           onSyncFromDisk={handleSyncFromDisk}
         />
       </div>

@@ -1,4 +1,5 @@
-import type { LayoutDensity, StatItem } from '../../types/sheet';
+import type { CSSProperties } from 'react';
+import type { LayoutDensity, OrphanAlign, StatItem } from '../../types/sheet';
 
 export interface StatsBlockProps {
   title: string;
@@ -6,6 +7,7 @@ export interface StatsBlockProps {
   density: LayoutDensity;
   columns?: 1 | 2 | 'auto';
   align?: 'left' | 'center';
+  orphanAlign?: OrphanAlign;
   textTone?: 'dark' | 'light';
   className?: string;
 }
@@ -15,30 +17,34 @@ const STATS_DENSITY_TOKENS: Record<
   {
     titleClass: string;
     itemClass: string;
-    rowGapClass: string;
-    colGapClass: string;
+    rowGapPx: number;
+    colGapPx: number;
+    containerWidthClass: string;
     titleMarginClass: string;
   }
 > = {
   comfortable: {
     titleClass: 'text-[26px] leading-[1.1]',
     itemClass: 'text-[14.5px] leading-[1.42]',
-    rowGapClass: 'space-y-1',
-    colGapClass: 'gap-x-10',
+    rowGapPx: 6,
+    colGapPx: 32,
+    containerWidthClass: 'w-[500px]',
     titleMarginClass: 'mb-2.5',
   },
   compact: {
     titleClass: 'text-[23px] leading-[1.1]',
     itemClass: 'text-[13.5px] leading-[1.36]',
-    rowGapClass: 'space-y-0.5',
-    colGapClass: 'gap-x-8',
+    rowGapPx: 4,
+    colGapPx: 28,
+    containerWidthClass: 'w-[480px]',
     titleMarginClass: 'mb-2',
   },
   'ultra-compact': {
     titleClass: 'text-[20px] leading-[1.1]',
     itemClass: 'text-[12px] leading-[1.3]',
-    rowGapClass: 'space-y-0.5',
-    colGapClass: 'gap-x-9',
+    rowGapPx: 4,
+    colGapPx: 28,
+    containerWidthClass: 'w-[460px]',
     titleMarginClass: 'mb-1.5',
   },
 };
@@ -49,6 +55,7 @@ export function StatsBlock({
   density,
   columns = 'auto',
   align = 'left',
+  orphanAlign = 'center',
   textTone = 'dark',
   className = '',
 }: StatsBlockProps) {
@@ -58,7 +65,7 @@ export function StatsBlock({
 
   const tokens = STATS_DENSITY_TOKENS[density];
   const resolvedColumns: 1 | 2 =
-    columns === 'auto' ? (stats.length >= 5 ? 2 : 1) : columns;
+    columns === 'auto' ? (stats.length >= 4 ? 2 : 1) : columns;
 
   const titleColorClass =
     textTone === 'light' ? 'text-parchment-100' : 'text-[#120d09]';
@@ -70,16 +77,23 @@ export function StatsBlock({
     ? normalizedTitle
     : `${normalizedTitle}\u00A0:`;
 
-  // Découpe en 2 colonnes verticales naturelles (comme sur les fiches multi-colonnes)
-  const splitIndex = Math.ceil(stats.length / 2);
-  const firstColumn =
-    resolvedColumns === 2 ? stats.slice(0, splitIndex) : stats;
-  const secondColumn = resolvedColumns === 2 ? stats.slice(splitIndex) : [];
+  const twoColContainerStyle: CSSProperties = {
+    columnGap: `${tokens.colGapPx}px`,
+    rowGap: `${tokens.rowGapPx}px`,
+    ['--stats-gap' as string]: `${tokens.colGapPx}px`,
+  };
+
+  const twoColItemStyle: CSSProperties = {
+    width: 'calc((100% - var(--stats-gap)) / 2)',
+    flexGrow: 0,
+    flexShrink: 0,
+  };
 
   return (
     <section
       className={[
-        align === 'center' ? 'flex flex-col items-center' : 'flex flex-col items-start',
+        'w-full flex flex-col',
+        align === 'center' ? 'items-center' : 'items-start',
         className,
       ]
         .filter(Boolean)
@@ -98,12 +112,14 @@ export function StatsBlock({
 
       {resolvedColumns === 1 ? (
         <dl
-          className={[
-            tokens.rowGapClass,
-            align === 'center' ? 'text-center' : 'text-left',
-          ].join(' ')}
+          className={align === 'center' ? 'text-center' : 'text-left'}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            rowGap: `${tokens.rowGapPx}px`,
+          }}
         >
-          {firstColumn.map((stat) => (
+          {stats.map((stat) => (
             <div
               key={stat.id}
               className={[
@@ -119,46 +135,31 @@ export function StatsBlock({
           ))}
         </dl>
       ) : (
-        <div
+        /* Flexbox en 2 colonnes : la stat orpheline s'aligne au centre ou à gauche selon orphanAlign */
+        <dl
           className={[
-            'grid grid-cols-2 items-start',
-            tokens.colGapClass,
+            tokens.containerWidthClass,
+            'max-w-full flex flex-wrap items-start',
+            orphanAlign === 'left' ? 'justify-start' : 'justify-center',
           ].join(' ')}
+          style={twoColContainerStyle}
         >
-          <dl className={[tokens.rowGapClass, 'text-left'].join(' ')}>
-            {firstColumn.map((stat) => (
-              <div
-                key={stat.id}
-                className={[
-                  'font-display font-small-caps font-semibold tracking-[0.03em] whitespace-nowrap',
-                  tokens.itemClass,
-                  itemColorClass,
-                ].join(' ')}
-              >
-                <dt className="inline">{stat.label}</dt>
-                <span className="mx-1">:</span>
-                <dd className="inline font-bold">{stat.value}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <dl className={[tokens.rowGapClass, 'text-left'].join(' ')}>
-            {secondColumn.map((stat) => (
-              <div
-                key={stat.id}
-                className={[
-                  'font-display font-small-caps font-semibold tracking-[0.03em] whitespace-nowrap',
-                  tokens.itemClass,
-                  itemColorClass,
-                ].join(' ')}
-              >
-                <dt className="inline">{stat.label}</dt>
-                <span className="mx-1">:</span>
-                <dd className="inline font-bold">{stat.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+          {stats.map((stat) => (
+            <div
+              key={stat.id}
+              style={twoColItemStyle}
+              className={[
+                'font-display font-small-caps font-semibold tracking-[0.03em] whitespace-nowrap text-center',
+                tokens.itemClass,
+                itemColorClass,
+              ].join(' ')}
+            >
+              <dt className="inline">{stat.label}</dt>
+              <span className="mx-1">:</span>
+              <dd className="inline font-bold">{stat.value}</dd>
+            </div>
+          ))}
+        </dl>
       )}
     </section>
   );

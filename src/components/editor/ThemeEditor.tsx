@@ -15,6 +15,7 @@ import {
   type BackgroundFitMode,
   type ContrastVeilTone,
   type LayoutDensity,
+  type OrphanAlign,
   type PaddingConfig,
   type RuneAccent,
   type StatsPlacement,
@@ -24,6 +25,7 @@ import {
   extractFirstImageFile,
   processCustomBackground,
 } from '../../utils/imageProcessor';
+import { FontScaleControl } from './FontScaleControl';
 
 const RUNE_OPTIONS: readonly {
   value: RuneAccent;
@@ -49,6 +51,14 @@ const STATS_PLACEMENT_OPTIONS: readonly {
   { value: 'left', label: 'Gauche' },
   { value: 'right', label: 'Droite' },
   { value: 'bottom', label: 'Bas' },
+];
+
+const ORPHAN_ALIGN_OPTIONS: readonly {
+  value: OrphanAlign;
+  label: string;
+}[] = [
+  { value: 'center', label: 'Centré' },
+  { value: 'left', label: 'À gauche' },
 ];
 
 const FIT_MODE_OPTIONS: readonly { value: BackgroundFitMode; label: string }[] =
@@ -77,6 +87,18 @@ export function ThemeEditor() {
   const setTheme = useSheetStore((state) => state.setTheme);
   const setRuneAccent = useSheetStore((state) => state.setRuneAccent);
   const setLayoutDensity = useSheetStore((state) => state.setLayoutDensity);
+  const setSheetSkillTitleFontScale = useSheetStore(
+    (state) => state.setSheetSkillTitleFontScale
+  );
+  const setSheetSkillDescFontScale = useSheetStore(
+    (state) => state.setSheetSkillDescFontScale
+  );
+  const setSheetOrphanAlign = useSheetStore(
+    (state) => state.setSheetOrphanAlign
+  );
+  const setStatsOrphanAlign = useSheetStore(
+    (state) => state.setStatsOrphanAlign
+  );
   const setStatsPlacement = useSheetStore((state) => state.setStatsPlacement);
   const setCustomBackgroundUrl = useSheetStore(
     (state) => state.setCustomBackgroundUrl
@@ -275,6 +297,116 @@ export function ThemeEditor() {
                 {option.label}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Taille globale de la police des compétences (Titre & Texte séparés) */}
+        <div className="rounded-md border border-slate-800/90 bg-slate-950/60 px-2.5 py-2 space-y-2">
+          <div>
+            <span className="block text-[11px] font-medium text-slate-300">
+              Taille police compétences (global)
+            </span>
+            <span className="block text-[10px] text-slate-500">
+              Cumulé avec les réglages de section et de carte
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-amber-200/85 font-medium">
+                Titre (Cinzel)
+              </span>
+              <FontScaleControl
+                prefix="T"
+                value={sheet.skillTitleFontScale ?? sheet.skillFontScale}
+                onChange={setSheetSkillTitleFontScale}
+                label="Taille globale des titres"
+                compact
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-300 font-medium">
+                Texte (Inter)
+              </span>
+              <FontScaleControl
+                prefix="A"
+                value={sheet.skillDescFontScale ?? sheet.skillFontScale}
+                onChange={setSheetSkillDescFontScale}
+                label="Taille globale des descriptions"
+                compact
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Alignement des compétences & statistiques orphelines */}
+        <div className="rounded-md border border-slate-800/90 bg-slate-950/60 px-2.5 py-2 space-y-2">
+          <span className="block text-[11px] font-medium text-slate-300">
+            Alignement des éléments restants
+          </span>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <span className="block text-[10px] text-slate-400">
+                Compétences orphelines
+              </span>
+              <div
+                role="group"
+                aria-label="Alignement global des compétences orphelines"
+                className="grid grid-cols-2 gap-0.5 rounded border border-slate-800 bg-slate-950 p-0.5"
+              >
+                {ORPHAN_ALIGN_OPTIONS.map((option) => {
+                  const active = (sheet.orphanAlign ?? 'center') === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setSheetOrphanAlign(option.value)}
+                      className={[
+                        'rounded py-1 text-[11px] transition-colors',
+                        active
+                          ? 'bg-slate-800 text-amber-200 font-medium'
+                          : 'text-slate-400 hover:text-slate-200',
+                      ].join(' ')}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="block text-[10px] text-slate-400">
+                Dernière statistique
+              </span>
+              <div
+                role="group"
+                aria-label="Alignement de la dernière statistique"
+                className="grid grid-cols-2 gap-0.5 rounded border border-slate-800 bg-slate-950 p-0.5"
+              >
+                {ORPHAN_ALIGN_OPTIONS.map((option) => {
+                  const active =
+                    (sheet.statsOrphanAlign ?? 'center') === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setStatsOrphanAlign(option.value)}
+                      className={[
+                        'rounded py-1 text-[11px] transition-colors',
+                        active
+                          ? 'bg-slate-800 text-amber-200 font-medium'
+                          : 'text-slate-400 hover:text-slate-200',
+                      ].join(' ')}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
 

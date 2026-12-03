@@ -115,6 +115,12 @@ export async function renderSheetToPngDataUrl(
       pixelRatio,
       skipAutoScale: true,
       cacheBust: false,
+      filter: (domNode) => {
+        if (domNode instanceof HTMLElement) {
+          return domNode.dataset.exportIgnore !== 'true';
+        }
+        return true;
+      },
       style: {
         transform: 'none',
         transformOrigin: 'top left',

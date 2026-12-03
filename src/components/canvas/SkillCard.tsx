@@ -1,37 +1,62 @@
 import type { CSSProperties } from 'react';
-import type { LayoutDensity, Skill } from '../../types/sheet';
+import { RotateCcw } from 'lucide-react';
+import { useSheetStore } from '../../store/useSheetStore';
+import {
+  FONT_SCALE_STEP,
+  MAX_FONT_SCALE,
+  MIN_FONT_SCALE,
+  type LayoutDensity,
+  type Skill,
+} from '../../types/sheet';
 
 export type SkillCardVariant = 'grimoire' | 'scroll' | 'neutral';
 
 export interface SkillCardProps {
   skill: Skill;
   density: LayoutDensity;
+  sectionId?: string;
+  sheetFontScale?: number;
+  sheetTitleFontScale?: number;
+  sheetDescFontScale?: number;
+  sectionFontScale?: number;
+  sectionTitleFontScale?: number;
+  sectionDescFontScale?: number;
   variant?: SkillCardVariant;
   textTone?: 'dark' | 'light';
+  className?: string;
+  style?: CSSProperties;
 }
 
-interface DensityStyleTokens {
+interface DensityNumericTokens {
   iconSizeClass: string;
   featuredIconSizeClass: string;
   gapClass: string;
   featuredGapClass: string;
-  titleClass: string;
-  featuredTitleClass: string;
-  descClass: string;
-  featuredDescClass: string;
+  titlePx: number;
+  featuredTitlePx: number;
+  titleLineHeight: number;
+  featuredTitleLineHeight: number;
+  descPx: number;
+  featuredDescPx: number;
+  descLineHeight: number;
+  featuredDescLineHeight: number;
   featuredPaddingClass: string;
 }
 
-const DENSITY_TOKENS: Record<LayoutDensity, DensityStyleTokens> = {
+const DENSITY_TOKENS: Record<LayoutDensity, DensityNumericTokens> = {
   comfortable: {
     iconSizeClass: 'w-14 h-14',
     featuredIconSizeClass: 'w-[74px] h-[74px]',
     gapClass: 'gap-2.5',
     featuredGapClass: 'gap-3.5',
-    titleClass: 'text-[14.5px] leading-[1.18]',
-    featuredTitleClass: 'text-[27px] leading-[1.08]',
-    descClass: 'text-[11.5px] leading-[1.35]',
-    featuredDescClass: 'text-[13.5px] leading-[1.35]',
+    titlePx: 14.5,
+    featuredTitlePx: 27,
+    titleLineHeight: 1.18,
+    featuredTitleLineHeight: 1.1,
+    descPx: 11.5,
+    featuredDescPx: 13.5,
+    descLineHeight: 1.35,
+    featuredDescLineHeight: 1.35,
     featuredPaddingClass: 'py-2 my-1',
   },
   compact: {
@@ -39,10 +64,14 @@ const DENSITY_TOKENS: Record<LayoutDensity, DensityStyleTokens> = {
     featuredIconSizeClass: 'w-16 h-16',
     gapClass: 'gap-2',
     featuredGapClass: 'gap-3',
-    titleClass: 'text-[13px] leading-[1.15]',
-    featuredTitleClass: 'text-[24px] leading-[1.08]',
-    descClass: 'text-[10.5px] leading-[1.27]',
-    featuredDescClass: 'text-[12.5px] leading-[1.3]',
+    titlePx: 13,
+    featuredTitlePx: 24,
+    titleLineHeight: 1.16,
+    featuredTitleLineHeight: 1.1,
+    descPx: 10.5,
+    featuredDescPx: 12.5,
+    descLineHeight: 1.28,
+    featuredDescLineHeight: 1.32,
     featuredPaddingClass: 'py-1.5 my-0.5',
   },
   'ultra-compact': {
@@ -50,15 +79,19 @@ const DENSITY_TOKENS: Record<LayoutDensity, DensityStyleTokens> = {
     featuredIconSizeClass: 'w-14 h-14',
     gapClass: 'gap-1.5',
     featuredGapClass: 'gap-2.5',
-    titleClass: 'text-[11.5px] leading-[1.12]',
-    featuredTitleClass: 'text-[20px] leading-[1.08]',
-    descClass: 'text-[9.5px] leading-[1.22]',
-    featuredDescClass: 'text-[11.5px] leading-[1.25]',
+    titlePx: 11.5,
+    featuredTitlePx: 20,
+    titleLineHeight: 1.15,
+    featuredTitleLineHeight: 1.1,
+    descPx: 9.5,
+    featuredDescPx: 11.5,
+    descLineHeight: 1.24,
+    featuredDescLineHeight: 1.26,
     featuredPaddingClass: 'py-1 my-0.5',
   },
 };
 
-function getFrameOuterStyle(
+export function getSkillIconFrameOuterStyle(
   variant: SkillCardVariant,
   isFeatured: boolean
 ): CSSProperties {
@@ -84,7 +117,9 @@ function getFrameOuterStyle(
   };
 }
 
-function getFrameInnerStyle(variant: SkillCardVariant): CSSProperties {
+export function getSkillIconFrameInnerStyle(
+  variant: SkillCardVariant
+): CSSProperties {
   if (variant === 'scroll') {
     return {
       background:
@@ -151,39 +186,230 @@ function PlaceholderEmblem({
 export function SkillCard({
   skill,
   density,
+  sectionId,
+  sheetFontScale,
+  sheetTitleFontScale,
+  sheetDescFontScale,
+  sectionFontScale,
+  sectionTitleFontScale,
+  sectionDescFontScale,
   variant = 'grimoire',
   textTone = 'dark',
+  className = '',
+  style,
 }: SkillCardProps) {
+  const stepSkillTitleFontScale = useSheetStore(
+    (state) => state.stepSkillTitleFontScale
+  );
+  const setSkillTitleFontScale = useSheetStore(
+    (state) => state.setSkillTitleFontScale
+  );
+  const stepSkillDescFontScale = useSheetStore(
+    (state) => state.stepSkillDescFontScale
+  );
+  const setSkillDescFontScale = useSheetStore(
+    (state) => state.setSkillDescFontScale
+  );
+
   const tokens = DENSITY_TOKENS[density];
   const isFeatured = Boolean(skill.isFeatured);
+
+  // Deux cascades indépendantes : Global × Section × Compétence (avec fallback rétrocompatible)
+  const resolvedSheetTitle = sheetTitleFontScale ?? sheetFontScale ?? 1;
+  const resolvedSheetDesc = sheetDescFontScale ?? sheetFontScale ?? 1;
+  const resolvedSectionTitle = sectionTitleFontScale ?? sectionFontScale ?? 1;
+  const resolvedSectionDesc = sectionDescFontScale ?? sectionFontScale ?? 1;
+  const localTitleScale = skill.titleFontScale ?? skill.fontScale ?? 1;
+  const localDescScale = skill.descFontScale ?? skill.fontScale ?? 1;
+
+  const rawTitleScale =
+    resolvedSheetTitle * resolvedSectionTitle * localTitleScale;
+  const rawDescScale =
+    resolvedSheetDesc * resolvedSectionDesc * localDescScale;
+
+  const effectiveTitleScale = Math.max(0.5, Math.min(2.2, rawTitleScale));
+  const effectiveDescScale = Math.max(0.5, Math.min(2.2, rawDescScale));
+
+  const computedTitlePx =
+    Math.round(
+      (isFeatured ? tokens.featuredTitlePx : tokens.titlePx) *
+        effectiveTitleScale *
+        10
+    ) / 10;
+  const computedDescPx =
+    Math.round(
+      (isFeatured ? tokens.featuredDescPx : tokens.descPx) *
+        effectiveDescScale *
+        10
+    ) / 10;
 
   const titleColorClass =
     textTone === 'light' ? 'text-parchment-100' : 'text-[#140f0b]';
   const descColorClass =
     textTone === 'light' ? 'text-parchment-200/90' : 'text-[#241c15]';
 
+  const localTitlePercent = Math.round(localTitleScale * 100);
+  const localDescPercent = Math.round(localDescScale * 100);
+  const effectiveTitlePercent = Math.round(effectiveTitleScale * 100);
+  const effectiveDescPercent = Math.round(effectiveDescScale * 100);
+  const hasLocalTitleOverride = localTitlePercent !== 100;
+  const hasLocalDescOverride = localDescPercent !== 100;
+
   return (
     <article
+      style={style}
       className={[
-        'grid grid-cols-[auto_minmax(0,1fr)] items-start',
-        isFeatured ? 'col-span-full' : '',
+        'relative group/skill grid grid-cols-[auto_minmax(0,1fr)] items-start rounded-[4px]',
         isFeatured ? tokens.featuredGapClass : tokens.gapClass,
         isFeatured ? tokens.featuredPaddingClass : '',
+        className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
+      {/* Mini-pilule flottante d'édition rapide au survol (Titre + Texte) — exclue de l'export PNG */}
+      {sectionId && (
+        <div
+          data-export-ignore="true"
+          role="group"
+          aria-label={`Taille de police de ${skill.name}`}
+          className={[
+            'absolute -top-3 right-0 z-30 flex flex-col gap-0.5 rounded-md',
+            'border border-slate-700/90 bg-slate-950/95 px-1.5 py-1 shadow-xl',
+            'opacity-0 pointer-events-none transition-opacity duration-150',
+            'group-hover/skill:opacity-100 group-hover/skill:pointer-events-auto',
+            'focus-within:opacity-100 focus-within:pointer-events-auto',
+          ].join(' ')}
+        >
+          {/* Ligne Titre (Cinzel) */}
+          <div className="flex items-center justify-end gap-0.5">
+            <span className="text-[9px] font-sans uppercase tracking-wider text-amber-300/80 pr-0.5 select-none">
+              Titre
+            </span>
+            <button
+              type="button"
+              disabled={localTitleScale <= MIN_FONT_SCALE + 0.001}
+              onClick={(e) => {
+                e.stopPropagation();
+                stepSkillTitleFontScale(sectionId, skill.id, -FONT_SCALE_STEP);
+              }}
+              title="Réduire la taille du titre (-5 %)"
+              aria-label={`Réduire le titre de ${skill.name}`}
+              className="px-1 py-0.5 text-[10px] font-sans font-semibold text-slate-200 rounded hover:bg-slate-800 hover:text-amber-200 disabled:opacity-30 disabled:pointer-events-none transition-colors leading-none"
+            >
+              T-
+            </button>
+            <span
+              title={`Titre effectif : ${effectiveTitlePercent} % (carte : ${localTitlePercent} %)`}
+              className={[
+                'min-w-[30px] text-center text-[10px] font-mono tabular-nums leading-none',
+                hasLocalTitleOverride
+                  ? 'text-amber-300 font-semibold'
+                  : 'text-slate-400',
+              ].join(' ')}
+            >
+              {effectiveTitlePercent}%
+            </span>
+            <button
+              type="button"
+              disabled={localTitleScale >= MAX_FONT_SCALE - 0.001}
+              onClick={(e) => {
+                e.stopPropagation();
+                stepSkillTitleFontScale(sectionId, skill.id, FONT_SCALE_STEP);
+              }}
+              title="Agrandir la taille du titre (+5 %)"
+              aria-label={`Agrandir le titre de ${skill.name}`}
+              className="px-1 py-0.5 text-[10px] font-sans font-semibold text-slate-200 rounded hover:bg-slate-800 hover:text-amber-200 disabled:opacity-30 disabled:pointer-events-none transition-colors leading-none"
+            >
+              T+
+            </button>
+            {hasLocalTitleOverride && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSkillTitleFontScale(sectionId, skill.id, undefined);
+                }}
+                title="Réinitialiser la taille du titre à 100 %"
+                aria-label={`Réinitialiser le titre de ${skill.name}`}
+                className="p-0.5 rounded text-slate-400 hover:text-amber-200 hover:bg-slate-800 transition-colors"
+              >
+                <RotateCcw className="w-2.5 h-2.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Ligne Texte (Inter) */}
+          <div className="flex items-center justify-end gap-0.5 border-t border-slate-800/80 pt-0.5">
+            <span className="text-[9px] font-sans uppercase tracking-wider text-slate-400 pr-0.5 select-none">
+              Texte
+            </span>
+            <button
+              type="button"
+              disabled={localDescScale <= MIN_FONT_SCALE + 0.001}
+              onClick={(e) => {
+                e.stopPropagation();
+                stepSkillDescFontScale(sectionId, skill.id, -FONT_SCALE_STEP);
+              }}
+              title="Réduire la taille de la description (-5 %)"
+              aria-label={`Réduire la description de ${skill.name}`}
+              className="px-1 py-0.5 text-[10px] font-sans font-semibold text-slate-200 rounded hover:bg-slate-800 hover:text-amber-200 disabled:opacity-30 disabled:pointer-events-none transition-colors leading-none"
+            >
+              A-
+            </button>
+            <span
+              title={`Description effective : ${effectiveDescPercent} % (carte : ${localDescPercent} %)`}
+              className={[
+                'min-w-[30px] text-center text-[10px] font-mono tabular-nums leading-none',
+                hasLocalDescOverride
+                  ? 'text-amber-300 font-semibold'
+                  : 'text-slate-400',
+              ].join(' ')}
+            >
+              {effectiveDescPercent}%
+            </span>
+            <button
+              type="button"
+              disabled={localDescScale >= MAX_FONT_SCALE - 0.001}
+              onClick={(e) => {
+                e.stopPropagation();
+                stepSkillDescFontScale(sectionId, skill.id, FONT_SCALE_STEP);
+              }}
+              title="Agrandir la taille de la description (+5 %)"
+              aria-label={`Agrandir la description de ${skill.name}`}
+              className="px-1 py-0.5 text-[10px] font-sans font-semibold text-slate-200 rounded hover:bg-slate-800 hover:text-amber-200 disabled:opacity-30 disabled:pointer-events-none transition-colors leading-none"
+            >
+              A+
+            </button>
+            {hasLocalDescOverride && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSkillDescFontScale(sectionId, skill.id, undefined);
+                }}
+                title="Réinitialiser la taille de la description à 100 %"
+                aria-label={`Réinitialiser la description de ${skill.name}`}
+                className="p-0.5 rounded text-slate-400 hover:text-amber-200 hover:bg-slate-800 transition-colors"
+              >
+                <RotateCcw className="w-2.5 h-2.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Cadre carré métallique / biseauté */}
       <div
         className={[
           'shrink-0 p-[3px] rounded-[4px] self-start',
           isFeatured ? tokens.featuredIconSizeClass : tokens.iconSizeClass,
         ].join(' ')}
-        style={getFrameOuterStyle(variant, isFeatured)}
+        style={getSkillIconFrameOuterStyle(variant, isFeatured)}
       >
         <div
           className="w-full h-full rounded-[2px] overflow-hidden"
-          style={getFrameInnerStyle(variant)}
+          style={getSkillIconFrameInnerStyle(variant)}
         >
           {skill.iconDataUrl ? (
             <img
@@ -203,9 +429,14 @@ export function SkillCard({
         <h3
           className={[
             'font-display font-small-caps font-semibold tracking-[0.02em] break-words',
-            isFeatured ? tokens.featuredTitleClass : tokens.titleClass,
             titleColorClass,
           ].join(' ')}
+          style={{
+            fontSize: `${computedTitlePx}px`,
+            lineHeight: isFeatured
+              ? tokens.featuredTitleLineHeight
+              : tokens.titleLineHeight,
+          }}
         >
           {skill.name || 'Compétence sans titre'}
         </h3>
@@ -215,9 +446,14 @@ export function SkillCard({
             className={[
               'font-sans whitespace-pre-line break-words',
               isFeatured ? 'mt-1' : 'mt-0.5',
-              isFeatured ? tokens.featuredDescClass : tokens.descClass,
               descColorClass,
             ].join(' ')}
+            style={{
+              fontSize: `${computedDescPx}px`,
+              lineHeight: isFeatured
+                ? tokens.featuredDescLineHeight
+                : tokens.descLineHeight,
+            }}
           >
             {skill.description}
           </p>

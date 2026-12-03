@@ -204,6 +204,49 @@ export async function processCustomBackground(
   };
 }
 
+/**
+ * Redimensionne une image de référence IA côté client (max 768px) en PNG/JPEG
+ * léger afin de garder les appels /api/generate-icon rapides et compatibles Gemini/OpenAI.
+ */
+export async function processReferenceImage(
+  file: Blob,
+  maxDimension = 768
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  assertValidImageBlob(file);
+
+  const img = await loadHtmlImageFromBlob(file);
+  const { naturalWidth, naturalHeight } = img;
+  const scale = Math.min(
+    1,
+    maxDimension / Math.max(naturalWidth, naturalHeight)
+  );
+  const width = Math.max(1, Math.round(naturalWidth * scale));
+  const height = Math.max(1, Math.round(naturalHeight * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new ImageProcessingError(
+      'Contexte graphique 2D indisponible dans le navigateur.'
+    );
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, width, height);
+
+  // JPEG 0.88 pour rester léger et universellement accepté par Gemini & OpenAI
+  const jpegUrl = canvas.toDataURL('image/jpeg', 0.88);
+  const dataUrl = jpegUrl.startsWith('data:image/jpeg')
+    ? jpegUrl
+    : canvas.toDataURL('image/png');
+
+  return { dataUrl, width, height };
+}
+
 export function extractFirstImageFile(
   dataTransfer: DataTransfer | null
 ): File | null {

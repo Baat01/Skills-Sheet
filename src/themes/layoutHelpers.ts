@@ -1,21 +1,18 @@
-import type { ColumnsCount, LayoutDensity, Section } from '../types/sheet';
-
-export function getSkillGridColumnsClass(columnsCount: ColumnsCount): string {
-  switch (columnsCount) {
-    case 1:
-      return 'grid-cols-1';
-    case 2:
-      return 'grid-cols-2';
-    case 3:
-      return 'grid-cols-3';
-  }
-}
+import type { CSSProperties } from 'react';
+import type {
+  ColumnsCount,
+  LayoutDensity,
+  OrphanAlign,
+  Section,
+  SectionOrphanAlign,
+} from '../types/sheet';
 
 export interface SectionDensityClasses {
   sectionTitleClass: string;
   sectionTitleMarginClass: string;
   sectionStackGapClass: string;
-  skillGridGapClass: string;
+  gapXPx: number;
+  gapYPx: number;
 }
 
 export const SECTION_DENSITY_CLASSES: Record<
@@ -26,21 +23,73 @@ export const SECTION_DENSITY_CLASSES: Record<
     sectionTitleClass: 'text-[28px] leading-[1.1]',
     sectionTitleMarginClass: 'mb-3.5',
     sectionStackGapClass: 'space-y-7',
-    skillGridGapClass: 'gap-x-5 gap-y-4',
+    gapXPx: 20,
+    gapYPx: 16,
   },
   compact: {
     sectionTitleClass: 'text-[24px] leading-[1.1]',
     sectionTitleMarginClass: 'mb-2.5',
     sectionStackGapClass: 'space-y-5',
-    skillGridGapClass: 'gap-x-4 gap-y-3',
+    gapXPx: 16,
+    gapYPx: 12,
   },
   'ultra-compact': {
     sectionTitleClass: 'text-[21px] leading-[1.1]',
     sectionTitleMarginClass: 'mb-2',
     sectionStackGapClass: 'space-y-4',
-    skillGridGapClass: 'gap-x-3 gap-y-2.5',
+    gapXPx: 12,
+    gapYPx: 10,
   },
 };
+
+export function getSkillFlexContainerStyle(
+  density: LayoutDensity
+): CSSProperties {
+  const { gapXPx, gapYPx } = SECTION_DENSITY_CLASSES[density];
+  return {
+    columnGap: `${gapXPx}px`,
+    rowGap: `${gapYPx}px`,
+    ['--grid-gap' as string]: `${gapXPx}px`,
+  };
+}
+
+export function getSkillFlexItemStyle(
+  columnsCount: ColumnsCount,
+  isFeatured?: boolean
+): CSSProperties {
+  if (isFeatured || columnsCount === 1) {
+    return {
+      width: '100%',
+      flexGrow: 0,
+      flexShrink: 0,
+    };
+  }
+
+  if (columnsCount === 2) {
+    return {
+      width: 'calc((100% - var(--grid-gap)) / 2)',
+      flexGrow: 0,
+      flexShrink: 0,
+    };
+  }
+
+  return {
+    width: 'calc((100% - 2 * var(--grid-gap)) / 3)',
+    flexGrow: 0,
+    flexShrink: 0,
+  };
+}
+
+export function resolveOrphanJustifyClass(
+  sectionAlign?: SectionOrphanAlign,
+  sheetAlign?: OrphanAlign
+): 'justify-center' | 'justify-start' {
+  const resolved: OrphanAlign =
+    sectionAlign && sectionAlign !== 'inherit'
+      ? sectionAlign
+      : (sheetAlign ?? 'center');
+  return resolved === 'left' ? 'justify-start' : 'justify-center';
+}
 
 function estimateSectionWeight(section: Section): number {
   const skillsWeight = section.skills.reduce((sum, skill) => {
@@ -49,7 +98,9 @@ function estimateSectionWeight(section: Section): number {
       skill.description.split('\n').length,
       Math.ceil(skill.description.length / 75)
     );
-    const weight = skill.isFeatured ? 2.4 + descLines * 0.4 : 1 + descLines * 0.35;
+    const weight = skill.isFeatured
+      ? 2.4 + descLines * 0.4
+      : 1 + descLines * 0.35;
     return sum + weight;
   }, 0);
 
