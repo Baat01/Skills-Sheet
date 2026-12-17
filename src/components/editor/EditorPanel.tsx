@@ -15,6 +15,7 @@ import {
   Copy,
   Download,
   Eye,
+  FileCode2,
   FileDown,
   FilePlus2,
   FileUp,
@@ -30,8 +31,14 @@ import {
   X,
 } from 'lucide-react';
 import { useActiveSheet, useSheetStore } from '../../store/useSheetStore';
+import { distributeSheetByPages } from '../../themes/layoutHelpers';
+import {
+  ExportInteractiveBookError,
+  exportInteractiveBookHtml,
+} from '../../utils/exportInteractiveBook';
 import {
   ExportPngError,
+  exportAllSheetPagesAsPng,
   exportSheetAsPng,
   type ExportPixelRatio,
   type ExportPngResult,
@@ -65,6 +72,8 @@ export interface EditorPanelProps {
   localCapabilities: LocalCapabilities;
   onSyncFromDisk: () => Promise<{ sheetsCount: number; skillsCount: number }>;
   navigationTarget?: EditorNavigationTarget | null;
+  activePageIndex: number;
+  onFocusPage: (pageIndex: number) => void;
 }
 
 const PIXEL_RATIO_OPTIONS: readonly ExportPixelRatio[] = [1, 2, 3];
@@ -80,6 +89,8 @@ export function EditorPanel({
   localCapabilities,
   onSyncFromDisk,
   navigationTarget,
+  activePageIndex,
+  onFocusPage,
 }: EditorPanelProps) {
   const isLocalDiskAvailable = import.meta.env.DEV && localCapabilities.available;
   const sheet = useActiveSheet();
@@ -100,7 +111,10 @@ export function EditorPanel({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [pixelRatio, setPixelRatio] = useState<ExportPixelRatio>(2);
+  const [pngScope, setPngScope] = useState<'current' | 'all'>('current');
+  const [pngProgress, setPngProgress] = useState<string | null>(null);
   const [isExportingPng, setIsExportingPng] = useState(false);
+  const [isExportingBook, setIsExportingBook] = useState(false);
   const [isDiskBusy, setIsDiskBusy] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [feedback, setFeedback] = useState<ActionFeedback | null>(null);
@@ -139,6 +153,10 @@ export function EditorPanel({
     (sum, section) => sum + section.skills.length,
     0
   );
+  const distributed = distributeSheetByPages(sheet);
+  const totalViews = distributed.isDoublePage
+    ? distributed.spreadCount
+    : distributed.pages.length;
 
   const handleDeleteClick = () => {
     if (!canDeleteSheet) return;
@@ -151,20 +169,53 @@ export function EditorPanel({
   };
 
   const handleExportPng = async () => {
-    if (isExportingPng) return;
+    if (isExportingPng || isExportingBook) return;
     setFeedback(null);
+    setPngProgress(null);
     setIsExportingPng(true);
     try {
-      const result = await exportSheetAsPng(
-        sheetRef.current,
-        sheet,
-        pixelRatio
-      );
-      setLastExportedPng(result);
-      setFeedback({
-        kind: 'success',
-        message: `PNG ${pixelRatio}x exporté (${result.width}×${result.height} px)`,
-      });
+      if (pngScope === 'all' && totalViews > 1) {
+        const results = await exportAllSheetPagesAsPng(
+          sheet,
+          pixelRatio,
+          (curr, total) => setPngProgress(`${curr}/${total}`)
+        );
+        const first = results[0] ?? null;
+        setLastExportedPng(first);
+        setFeedback({
+          kind: 'success',
+          message: `${results.length} PNG ${pixelRatio}x exportés${first ? ` (${first.width}×${first.height} px)` : ''}`,
+        });
+      } else {
+        const currentView = distributed.isDoublePage
+          ? Math.floor(
+              Math.max(0, Math.min(activePageIndex, distributed.pages.length - 1)) /
+                2
+            )
+          : Math.max(0, Math.min(activePageIndex, distributed.pages.length - 1));
+        const suffix =
+          totalViews > 1
+            ? distributed.isDoublePage
+              ? (() => {
+                  const p1 = currentView * 2 + 1;
+                  const p2 = Math.min(p1 + 1, distributed.pages.length);
+                  return p1 === p2 ? `page-${p1}` : `pages-${p1}-${p2}`;
+                })()
+              : `page-${currentView + 1}`
+            : undefined;
+
+        const result = await exportSheetAsPng(
+          sheetRef.current,
+          sheet,
+          pixelRatio,
+          suffix
+        );
+        setLastExportedPng(result);
+        setFeedback({
+          kind: 'success',
+          message: `PNG ${pixelRatio}x exporté (${result.width}×${result.height} px)`,
+        });
+      }
     } catch (err) {
       setLastExportedPng(null);
       if (err instanceof ExportPngError) {
@@ -177,6 +228,35 @@ export function EditorPanel({
       }
     } finally {
       setIsExportingPng(false);
+      setPngProgress(null);
+    }
+  };
+
+  const handleExportInteractiveBook = async () => {
+    if (isExportingBook || isExportingPng) return;
+    setFeedback(null);
+    setLastExportedPng(null);
+    setIsExportingBook(true);
+    try {
+      const result = await exportInteractiveBookHtml(sheet);
+      const sizeLabel =
+        result.sizeBytes >= 1024 * 1024
+          ? `${(result.sizeBytes / (1024 * 1024)).toFixed(1)} Mo`
+          : `${Math.max(1, Math.round(result.sizeBytes / 1024))} Ko`;
+      setFeedback({
+        kind: 'success',
+        message: `Livre interactif exporté (${result.filename} · ${sizeLabel} · ${result.pageCount} p.)`,
+      });
+    } catch (err) {
+      setFeedback({
+        kind: 'error',
+        message:
+          err instanceof ExportInteractiveBookError
+            ? err.message
+            : "Impossible de générer le livre interactif HTML.",
+      });
+    } finally {
+      setIsExportingBook(false);
     }
   };
 
@@ -357,7 +437,7 @@ export function EditorPanel({
     <>
       <aside
         aria-label="Panneau d'édition de la fiche"
-        className="w-[400px] h-full shrink-0 flex flex-col bg-[#0d1017] text-slate-100 select-none"
+        className="w-[400px] max-w-full h-full shrink-0 flex flex-col bg-[#0d1017] text-slate-100 select-none"
       >
         {/* En-tête fixe : marque + multi-fiches + onglets */}
         <div className="shrink-0 border-b border-slate-800/90 bg-slate-950/90">
@@ -509,8 +589,9 @@ export function EditorPanel({
         <div className="flex-1 min-h-0 overflow-y-auto editor-scrollbar px-4 py-4">
           {activeTab === 'appearance' ? (
             <div className="space-y-5">
-              <ThemeEditor />
+              <ThemeEditor onFocusPage={onFocusPage} />
               <StatsEditor
+                onFocusPage={onFocusPage}
                 focusNonce={
                   navigationTarget?.kind === 'stats'
                     ? navigationTarget.nonce
@@ -521,6 +602,8 @@ export function EditorPanel({
           ) : (
             <SectionsEditor
               localCapabilities={localCapabilities}
+              activePageIndex={activePageIndex}
+              onFocusPage={onFocusPage}
               focusRequest={
                 navigationTarget?.kind === 'skill' ? navigationTarget : null
               }
@@ -575,18 +658,53 @@ export function EditorPanel({
             </div>
           )}
 
-          {/* Export PNG principal + sélecteur 1x / 2x / 3x */}
+          {/* Export PNG principal + sélecteur 1x / 2x / 3x + portée multi-pages */}
+          {totalViews > 1 && (
+            <div
+              role="group"
+              aria-label="Portée de l'export PNG"
+              className="grid grid-cols-2 gap-1 rounded-md border border-slate-800 bg-slate-900/90 p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => setPngScope('current')}
+                className={[
+                  'rounded py-1 text-[10.5px] transition-colors',
+                  pngScope === 'current'
+                    ? 'bg-slate-700 text-amber-200 font-medium'
+                    : 'text-slate-400 hover:text-slate-200',
+                ].join(' ')}
+              >
+                Feuillet actuel
+              </button>
+              <button
+                type="button"
+                onClick={() => setPngScope('all')}
+                className={[
+                  'rounded py-1 text-[10.5px] transition-colors',
+                  pngScope === 'all'
+                    ? 'bg-slate-700 text-amber-200 font-medium'
+                    : 'text-slate-400 hover:text-slate-200',
+                ].join(' ')}
+              >
+                Toutes les pages ({totalViews})
+              </button>
+            </div>
+          )}
+
           <div className="flex items-stretch gap-1.5">
             <button
               type="button"
               onClick={() => void handleExportPng()}
-              disabled={isExportingPng}
+              disabled={isExportingPng || isExportingBook}
               className="flex-1 inline-flex items-center justify-center gap-2 rounded-md border border-amber-500/60 bg-amber-500/20 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-500/30 hover:border-amber-400 disabled:opacity-60 disabled:cursor-wait transition-colors"
             >
               {isExportingPng ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
-                  <span>Génération PNG…</span>
+                  <span>
+                    {pngProgress ? `PNG ${pngProgress}…` : 'Génération PNG…'}
+                  </span>
                 </>
               ) : (
                 <>
@@ -605,7 +723,7 @@ export function EditorPanel({
                 <button
                   key={ratio}
                   type="button"
-                  disabled={isExportingPng}
+                  disabled={isExportingPng || isExportingBook}
                   onClick={() => setPixelRatio(ratio)}
                   className={[
                     'px-2 py-1 text-[11px] font-mono rounded transition-colors',
@@ -619,6 +737,27 @@ export function EditorPanel({
               ))}
             </div>
           </div>
+
+          {/* Export Livre Interactif autonome (.html) */}
+          <button
+            type="button"
+            data-export-interactive-book="true"
+            onClick={() => void handleExportInteractiveBook()}
+            disabled={isExportingBook || isExportingPng}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-md border border-purple-500/50 bg-purple-500/15 px-3 py-1.5 text-xs font-semibold text-purple-100 hover:bg-purple-500/25 hover:border-purple-400 disabled:opacity-60 disabled:cursor-wait transition-colors"
+          >
+            {isExportingBook ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-300" />
+                <span>Préparation du livre HTML…</span>
+              </>
+            ) : (
+              <>
+                <FileCode2 className="w-3.5 h-3.5 text-purple-300" />
+                <span>Livre interactif (.html)</span>
+              </>
+            )}
+          </button>
 
           {/* Synchronisation disque local (visible uniquement en dev local) */}
           {isLocalDiskAvailable && (

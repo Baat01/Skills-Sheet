@@ -211,8 +211,9 @@ export function SkillCard({
   const setSkillDescFontScale = useSheetStore(
     (state) => state.setSkillDescFontScale
   );
-  const { onSelectSkill } = useCanvasInteraction();
-  const isInteractive = Boolean(sectionId && onSelectSkill);
+  const { readOnly, onSelectSkill } = useCanvasInteraction();
+  const isReadOnly = Boolean(readOnly);
+  const isInteractive = Boolean(!isReadOnly && sectionId && onSelectSkill);
 
   const tokens = DENSITY_TOKENS[density];
   const isFeatured = Boolean(skill.isFeatured);
@@ -298,8 +299,8 @@ export function SkillCard({
         />
       )}
 
-      {/* Mini-pilule flottante d'édition rapide au survol (Titre + Texte) — exclue de l'export PNG */}
-      {sectionId && (
+      {/* Mini-pilule flottante d'édition rapide au survol (Titre + Texte) — exclue en lecture seule et de l'export PNG */}
+      {!isReadOnly && sectionId && (
         <div
           data-export-ignore="true"
           role="group"

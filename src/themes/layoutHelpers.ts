@@ -1,11 +1,14 @@
 import type { CSSProperties } from 'react';
 import type {
+  CharacterSheet,
   ColumnsCount,
   LayoutDensity,
   OrphanAlign,
   Section,
   SectionOrphanAlign,
+  SheetPage,
 } from '../types/sheet';
+import { getThemeDefinition } from './registry';
 
 export interface SectionDensityClasses {
   sectionTitleClass: string;
@@ -143,4 +146,186 @@ export function splitSectionsForDoublePage(sections: Section[]): {
   }
 
   return { left, right };
+}
+
+/**
+ * Détermine si le thème actif affiche par défaut en double-page (Grimoire / asset-sliced double-page).
+ */
+export function isDoublePageTheme(sheet: CharacterSheet): boolean {
+  const themeDef = getThemeDefinition(sheet);
+  if (themeDef.kind === 'procedural-grimoire') {
+    return true;
+  }
+  if (themeDef.kind === 'asset-sliced') {
+    return themeDef.slices?.layoutMode === 'double-page';
+  }
+  return false;
+}
+
+export function getMinPageCountForSheet(sheet: CharacterSheet): number {
+  return isDoublePageTheme(sheet) ? 2 : 1;
+}
+
+/**
+ * Retourne la liste normalisée des pages de la fiche sans casser la rétrocompatibilité
+ * des anciens JSON dépourvus de `pages`.
+ */
+export function getSheetPages(sheet: CharacterSheet): SheetPage[] {
+  const minCount = getMinPageCountForSheet(sheet);
+
+  if (Array.isArray(sheet.pages) && sheet.pages.length > 0) {
+    return sheet.pages;
+  }
+
+  let maxReferencedIndex = minCount - 1;
+  if (
+    typeof sheet.statsPageIndex === 'number' &&
+    Number.isInteger(sheet.statsPageIndex) &&
+    sheet.statsPageIndex >= 0
+  ) {
+    maxReferencedIndex = Math.max(maxReferencedIndex, sheet.statsPageIndex);
+  }
+  for (const section of sheet.sections) {
+    if (
+      typeof section.pageIndex === 'number' &&
+      Number.isInteger(section.pageIndex) &&
+      section.pageIndex >= 0
+    ) {
+      maxReferencedIndex = Math.max(maxReferencedIndex, section.pageIndex);
+    }
+  }
+
+  const totalCount = Math.max(minCount, maxReferencedIndex + 1);
+  return Array.from({ length: totalCount }, (_, index) => ({
+    id: `default-page-${index + 1}`,
+  }));
+}
+
+export function resolveStatsPageIndex(
+  sheet: CharacterSheet,
+  pageCount?: number
+): number {
+  const totalPages = pageCount ?? getSheetPages(sheet).length;
+  const maxIdx = Math.max(0, totalPages - 1);
+
+  if (
+    typeof sheet.statsPageIndex === 'number' &&
+    Number.isInteger(sheet.statsPageIndex) &&
+    sheet.statsPageIndex >= 0
+  ) {
+    return Math.min(sheet.statsPageIndex, maxIdx);
+  }
+
+  if (isDoublePageTheme(sheet) && sheet.statsPlacement === 'right') {
+    return Math.min(1, maxIdx);
+  }
+
+  return 0;
+}
+
+export interface DistributedSheetPages {
+  pages: SheetPage[];
+  sectionsByPage: Section[][];
+  sectionPageMap: Map<string, number>;
+  statsPageIndex: number;
+  isDoublePage: boolean;
+  spreadCount: number;
+}
+
+/**
+ * Répartit toutes les sections et le bloc Statistiques sur les pages de la fiche.
+ * 100 % rétrocompatible avec `columnTarget` ('left' | 'right' | 'auto') et `statsPlacement`.
+ */
+export function distributeSheetByPages(
+  sheet: CharacterSheet
+): DistributedSheetPages {
+  const isDoublePage = isDoublePageTheme(sheet);
+  const pages = getSheetPages(sheet);
+  const pageCount = pages.length;
+  const maxIdx = Math.max(0, pageCount - 1);
+
+  const sectionsByPage: Section[][] = Array.from(
+    { length: pageCount },
+    () => []
+  );
+  const sectionPageMap = new Map<string, number>();
+
+  if (isDoublePage) {
+    const legacySections: Section[] = [];
+
+    for (const section of sheet.sections) {
+      if (
+        typeof section.pageIndex === 'number' &&
+        Number.isInteger(section.pageIndex) &&
+        section.pageIndex >= 0
+      ) {
+        const clamped = Math.min(section.pageIndex, maxIdx);
+        sectionsByPage[clamped].push(section);
+        sectionPageMap.set(section.id, clamped);
+      } else {
+        legacySections.push(section);
+      }
+    }
+
+    if (legacySections.length > 0) {
+      const { left, right } = splitSectionsForDoublePage(legacySections);
+      const rightIdx = Math.min(1, maxIdx);
+      for (const s of left) {
+        sectionsByPage[0].push(s);
+        sectionPageMap.set(s.id, 0);
+      }
+      for (const s of right) {
+        sectionsByPage[rightIdx].push(s);
+        sectionPageMap.set(s.id, rightIdx);
+      }
+
+      // Conserve l'ordre initial des sections à l'intérieur de la page 0 et 1
+      const orderIndex = new Map<string, number>();
+      sheet.sections.forEach((s, idx) => orderIndex.set(s.id, idx));
+      sectionsByPage[0].sort(
+        (a, b) => (orderIndex.get(a.id) ?? 0) - (orderIndex.get(b.id) ?? 0)
+      );
+      if (rightIdx !== 0) {
+        sectionsByPage[rightIdx].sort(
+          (a, b) => (orderIndex.get(a.id) ?? 0) - (orderIndex.get(b.id) ?? 0)
+        );
+      }
+    }
+  } else {
+    for (const section of sheet.sections) {
+      const targetIdx =
+        typeof section.pageIndex === 'number' &&
+        Number.isInteger(section.pageIndex) &&
+        section.pageIndex >= 0
+          ? Math.min(section.pageIndex, maxIdx)
+          : 0;
+      sectionsByPage[targetIdx].push(section);
+      sectionPageMap.set(section.id, targetIdx);
+    }
+  }
+
+  const statsPageIndex = resolveStatsPageIndex(sheet, pageCount);
+  const spreadCount = isDoublePage ? Math.ceil(pageCount / 2) : pageCount;
+
+  return {
+    pages,
+    sectionsByPage,
+    sectionPageMap,
+    statsPageIndex,
+    isDoublePage,
+    spreadCount,
+  };
+}
+
+export function getPageLabel(
+  pageIndex: number,
+  page: SheetPage | undefined,
+  isDoublePage: boolean,
+  compact = false
+): string {
+  const num = pageIndex + 1;
+  const sideTag = isDoublePage ? (pageIndex % 2 === 0 ? ' (G)' : ' (D)') : '';
+  const base = compact ? `P${num}${sideTag}` : `Page ${num}${sideTag}`;
+  const title = page?.title?.trim();
+  return title ? `${base} — ${title}` : base;
 }

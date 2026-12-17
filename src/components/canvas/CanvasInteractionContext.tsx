@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
 export interface CanvasInteractionHandlers {
+  readOnly?: boolean;
   onSelectSkill?: (sectionId: string, skillId: string) => void;
   onSelectStats?: () => void;
 }

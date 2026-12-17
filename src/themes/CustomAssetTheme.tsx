@@ -8,6 +8,7 @@ import {
 } from '../types/sheet';
 import {
   SECTION_DENSITY_CLASSES,
+  distributeSheetByPages,
   getSkillFlexContainerStyle,
   getSkillFlexItemStyle,
   resolveOrphanJustifyClass,
@@ -16,6 +17,8 @@ import {
 
 export interface CustomAssetThemeProps {
   sheet: CharacterSheet;
+  pageIndex?: number;
+  mobileFluid?: boolean;
 }
 
 function getObjectFitClass(fitMode: BackgroundFitMode): string {
@@ -64,7 +67,7 @@ function CustomSectionBlock({
 
       {section.skills.length > 0 ? (
         <div
-          className={`flex flex-wrap ${orphanJustifyClass} items-start`}
+          className={`flex flex-wrap ${orphanJustifyClass} items-start book-skills-grid`}
           style={getSkillFlexContainerStyle(density)}
         >
           {section.skills.map((skill) => (
@@ -97,21 +100,37 @@ function CustomSectionBlock({
   );
 }
 
-export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
+export function CustomAssetTheme({
+  sheet,
+  pageIndex = 0,
+  mobileFluid = false,
+}: CustomAssetThemeProps) {
   const config = sheet.customThemeConfig ?? DEFAULT_CUSTOM_THEME_CONFIG;
   const densityClasses = SECTION_DENSITY_CLASSES[sheet.layoutDensity];
 
-  const hasExplicitLeftOrRight = sheet.sections.some(
+  const { pages, sectionsByPage, statsPageIndex } =
+    distributeSheetByPages(sheet);
+  const clampedPageIdx = Math.max(
+    0,
+    Math.min(pageIndex, Math.max(0, pages.length - 1))
+  );
+  const pageSections = sectionsByPage[clampedPageIdx] ?? [];
+  const showStatsHere =
+    sheet.stats.length > 0 && statsPageIndex === clampedPageIdx;
+  const pageTitle = pages[clampedPageIdx]?.title?.trim();
+
+  const hasExplicitLeftOrRight = pageSections.some(
     (s) => s.columnTarget === 'left' || s.columnTarget === 'right'
   );
-  const useDoublePage = hasExplicitLeftOrRight && sheet.sections.length <= 4;
+  const useDoublePage =
+    !mobileFluid && hasExplicitLeftOrRight && pageSections.length <= 4;
 
   const { left: leftSections, right: rightSections } =
-    splitSectionsForDoublePage(sheet.sections);
+    splitSectionsForDoublePage(pageSections);
 
   const totalColumnUnits = Math.max(
     1,
-    sheet.sections.reduce((sum, section) => sum + section.columnsCount, 0)
+    pageSections.reduce((sum, section) => sum + section.columnsCount, 0)
   );
 
   const fitClass = getObjectFitClass(config.fitMode);
@@ -128,7 +147,13 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
 
   return (
     <div
-      className="w-[1480px] px-9 pt-6 pb-10 select-none"
+      data-book-spread={clampedPageIdx}
+      className={[
+        mobileFluid
+          ? 'w-full max-w-[560px] mx-auto px-2.5 pt-3 pb-7 book-mobile-fluid'
+          : 'w-[1480px] px-9 pt-6 pb-10',
+        'select-none',
+      ].join(' ')}
       style={{
         background:
           'radial-gradient(ellipse at 50% 0%, #141824 0%, #07090f 65%, #020305 100%)',
@@ -137,7 +162,10 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
       {sheet.sheetTitle.trim().length > 0 && (
         <header className="text-center mb-4">
           <h1
-            className="font-display font-bold uppercase tracking-[0.11em] text-[38px] leading-tight text-[#e8d9b5]"
+            className={[
+              'font-display font-bold uppercase tracking-[0.11em] leading-tight text-[#e8d9b5] book-sheet-title',
+              mobileFluid ? 'text-[24px]' : 'text-[38px]',
+            ].join(' ')}
             style={{ textShadow: '0 2px 6px rgba(0, 0, 0, 0.9)' }}
           >
             {sheet.sheetTitle}
@@ -201,15 +229,19 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
         {/* Contenu avec marges intérieures personnalisables */}
         <div
           className="relative z-10 min-h-[780px] flex flex-col justify-between"
-          style={{
-            paddingTop: `${config.padding.top}px`,
-            paddingRight: `${config.padding.right}px`,
-            paddingBottom: `${config.padding.bottom}px`,
-            paddingLeft: `${config.padding.left}px`,
-          }}
+          style={
+            mobileFluid
+              ? { padding: '24px 18px' }
+              : {
+                  paddingTop: `${config.padding.top}px`,
+                  paddingRight: `${config.padding.right}px`,
+                  paddingBottom: `${config.padding.bottom}px`,
+                  paddingLeft: `${config.padding.left}px`,
+                }
+          }
         >
           {useDoublePage ? (
-            <div className="grid grid-cols-2 gap-12 items-start flex-1">
+            <div className="grid grid-cols-2 gap-12 items-start flex-1 book-spread-row">
               <div className="flex flex-col justify-between h-full">
                 <div className={densityClasses.sectionStackGapClass}>
                   {leftSections.map((section) => (
@@ -222,7 +254,7 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                   ))}
                 </div>
 
-                {sheet.statsPlacement === 'left' && sheet.stats.length > 0 && (
+                {sheet.statsPlacement === 'left' && showStatsHere && (
                   <div className="mt-7">
                     <StatsBlock
                       title={sheet.statsTitle}
@@ -249,7 +281,7 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                   ))}
                 </div>
 
-                {sheet.statsPlacement === 'right' && sheet.stats.length > 0 && (
+                {sheet.statsPlacement === 'right' && showStatsHere && (
                   <div className="mt-7">
                     <StatsBlock
                       title={sheet.statsTitle}
@@ -265,8 +297,8 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
               </div>
             </div>
           ) : (
-            <div className="flex items-start gap-7 flex-1">
-              {sheet.statsPlacement === 'left' && sheet.stats.length > 0 && (
+            <div className="flex items-start gap-7 flex-1 book-scroll-columns-wrap">
+              {sheet.statsPlacement === 'left' && showStatsHere && !mobileFluid && (
                 <div className="w-[220px] shrink-0">
                   <StatsBlock
                     title={sheet.statsTitle}
@@ -281,18 +313,24 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
               )}
 
               <div
-                className="flex-1 min-w-0 grid items-start gap-6"
+                className="flex-1 min-w-0 grid items-start gap-6 book-scroll-sections-grid"
                 style={{
-                  gridTemplateColumns: `repeat(${totalColumnUnits}, minmax(0, 1fr))`,
+                  gridTemplateColumns: mobileFluid
+                    ? 'minmax(0, 1fr)'
+                    : `repeat(${totalColumnUnits}, minmax(0, 1fr))`,
                 }}
               >
-                {sheet.sections.map((section) => (
+                {pageSections.map((section) => (
                   <div
                     key={section.id}
                     className="min-w-0"
-                    style={{
-                      gridColumn: `span ${section.columnsCount} / span ${section.columnsCount}`,
-                    }}
+                    style={
+                      mobileFluid
+                        ? undefined
+                        : {
+                            gridColumn: `span ${section.columnsCount} / span ${section.columnsCount}`,
+                          }
+                    }
                   >
                     <CustomSectionBlock
                       section={section}
@@ -303,7 +341,7 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
                 ))}
               </div>
 
-              {sheet.statsPlacement === 'right' && sheet.stats.length > 0 && (
+              {sheet.statsPlacement === 'right' && showStatsHere && !mobileFluid && (
                 <div className="w-[220px] shrink-0">
                   <StatsBlock
                     title={sheet.statsTitle}
@@ -319,18 +357,31 @@ export function CustomAssetTheme({ sheet }: CustomAssetThemeProps) {
             </div>
           )}
 
-          {sheet.statsPlacement === 'bottom' && sheet.stats.length > 0 && (
+          {(sheet.statsPlacement === 'bottom' || mobileFluid) && showStatsHere && (
             <div className="mt-8 flex justify-center">
               <StatsBlock
                 title={sheet.statsTitle}
                 stats={sheet.stats}
                 density={sheet.layoutDensity}
-                columns={sheet.stats.length >= 4 ? 2 : 1}
+                columns={mobileFluid ? 1 : sheet.stats.length >= 4 ? 2 : 1}
                 align="center"
                 orphanAlign={sheet.statsOrphanAlign}
                 textTone={textTone}
               />
             </div>
+          )}
+
+          {(pages.length > 1 || Boolean(pageTitle)) && (
+            <footer
+              className={[
+                'pt-4 text-center font-display text-[11px] font-semibold tracking-[0.12em] opacity-75',
+                textTone === 'light' ? 'text-parchment-200' : 'text-[#4e3b25]',
+              ].join(' ')}
+            >
+              {pageTitle
+                ? `${pageTitle} · ${clampedPageIdx + 1}`
+                : `Page ${clampedPageIdx + 1}`}
+            </footer>
           )}
         </div>
       </div>

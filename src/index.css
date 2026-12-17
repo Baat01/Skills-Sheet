@@ -38,3 +38,129 @@
     background-color: #475569;
   }
 }
+
+/* ─── Pagination & Animation 3D de tournage de page ─── */
+.book-perspective {
+  perspective: 2200px;
+}
+
+.book-flip-leaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.book-flip-leaf-next {
+  left: 50%;
+  transform-origin: left center;
+  animation: book-turn-next 500ms cubic-bezier(0.42, 0.08, 0.22, 1) forwards;
+}
+
+.book-flip-leaf-prev {
+  left: 0;
+  transform-origin: right center;
+  animation: book-turn-prev 500ms cubic-bezier(0.42, 0.08, 0.22, 1) forwards;
+}
+
+.book-flip-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.book-flip-face-back {
+  transform: rotateY(180deg);
+}
+
+.book-flip-spine-shadow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: book-turn-shadow 500ms ease-in-out forwards;
+}
+
+.book-single-turn-next {
+  transform-origin: left center;
+  animation: book-single-turn-next 420ms cubic-bezier(0.25, 0.8, 0.25, 1) both;
+}
+
+.book-single-turn-prev {
+  transform-origin: right center;
+  animation: book-single-turn-prev 420ms cubic-bezier(0.25, 0.8, 0.25, 1) both;
+}
+
+@keyframes book-turn-next {
+  0% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(-180deg);
+  }
+}
+
+@keyframes book-turn-prev {
+  0% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(180deg);
+  }
+}
+
+@keyframes book-turn-shadow {
+  0% {
+    background: linear-gradient(90deg, rgba(12, 7, 3, 0) 0%, rgba(12, 7, 3, 0) 100%);
+  }
+  50% {
+    background: linear-gradient(90deg, rgba(12, 7, 3, 0.36) 0%, rgba(12, 7, 3, 0.08) 50%, rgba(12, 7, 3, 0.36) 100%);
+  }
+  100% {
+    background: linear-gradient(90deg, rgba(12, 7, 3, 0) 0%, rgba(12, 7, 3, 0) 100%);
+  }
+}
+
+@keyframes book-single-turn-next {
+  0% {
+    opacity: 0.45;
+    transform: perspective(1800px) rotateY(14deg) translateX(22px);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1800px) rotateY(0deg) translateX(0);
+  }
+}
+
+@keyframes book-single-turn-prev {
+  0% {
+    opacity: 0.45;
+    transform: perspective(1800px) rotateY(-14deg) translateX(-22px);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1800px) rotateY(0deg) translateX(0);
+  }
+}
+
+@media (max-width: 560px) {
+  .book-mobile-fluid .book-skills-grid > article {
+    width: 100% !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-flip-leaf-next,
+  .book-flip-leaf-prev,
+  .book-flip-spine-shadow,
+  .book-single-turn-next,
+  .book-single-turn-prev {
+    animation-duration: 1ms !important;
+  }
+}

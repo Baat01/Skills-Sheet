@@ -1,4 +1,9 @@
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { toPng } from 'html-to-image';
+import { CanvasInteractionProvider } from '../components/canvas/CanvasInteractionContext';
+import { ThemeRenderer } from '../components/canvas/ThemeRenderer';
+import { distributeSheetByPages } from '../themes/layoutHelpers';
 import type { CharacterSheet } from '../types/sheet';
 import { buildSheetFileSlug } from './sheetSerializer';
 
@@ -153,7 +158,8 @@ export async function renderSheetToPngDataUrl(
 export async function exportSheetAsPng(
   node: HTMLElement | null,
   sheet: CharacterSheet,
-  pixelRatio: ExportPixelRatio = 2
+  pixelRatio: ExportPixelRatio = 2,
+  filenameSuffix?: string
 ): Promise<ExportPngResult> {
   if (!node) {
     throw new ExportPngError(
@@ -162,7 +168,10 @@ export async function exportSheetAsPng(
   }
 
   const rendered = await renderSheetToPngDataUrl(node, pixelRatio);
-  const filename = `${buildSheetFileSlug(sheet)}.png`;
+  const baseSlug = buildSheetFileSlug(sheet);
+  const filename = filenameSuffix
+    ? `${baseSlug}-${filenameSuffix}.png`
+    : `${baseSlug}.png`;
 
   const link = document.createElement('a');
   link.href = rendered.dataUrl;
@@ -176,4 +185,93 @@ export async function exportSheetAsPng(
     ...rendered,
     filename,
   };
+}
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+/**
+ * Exporte séquentiellement toutes les pages / double-pages de la fiche en PNG haute définition
+ * (`slug-pages-1-2.png`, `slug-pages-3-4.png`, ou `slug-page-1.png`, etc.).
+ */
+export async function exportAllSheetPagesAsPng(
+  sheet: CharacterSheet,
+  pixelRatio: ExportPixelRatio = 2,
+  onProgress?: (current: number, total: number) => void
+): Promise<ExportPngResult[]> {
+  const distributed = distributeSheetByPages(sheet);
+  const totalViews = distributed.isDoublePage
+    ? distributed.spreadCount
+    : distributed.pages.length;
+
+  const host = document.createElement('div');
+  host.setAttribute('aria-hidden', 'true');
+  host.style.position = 'fixed';
+  host.style.left = '-99999px';
+  host.style.top = '0';
+  host.style.pointerEvents = 'none';
+  document.body.appendChild(host);
+
+  const root = createRoot(host);
+  const results: ExportPngResult[] = [];
+  const baseSlug = buildSheetFileSlug(sheet);
+
+  try {
+    for (let vIdx = 0; vIdx < totalViews; vIdx += 1) {
+      onProgress?.(vIdx + 1, totalViews);
+
+      root.render(
+        createElement(
+          CanvasInteractionProvider,
+          { value: { readOnly: true } },
+          createElement(ThemeRenderer, {
+            sheet,
+            viewIndex: vIdx,
+            singlePageIndex: distributed.isDoublePage ? undefined : vIdx,
+            mobileFluid: false,
+          })
+        )
+      );
+
+      await waitNextAnimationFrame();
+      const targetEl = host.firstElementChild as HTMLElement | null;
+      if (!targetEl) {
+        throw new ExportPngError(
+          `Impossible de rendre le feuillet ${vIdx + 1} pour l'export PNG.`
+        );
+      }
+
+      const rendered = await renderSheetToPngDataUrl(targetEl, pixelRatio);
+      const suffix = distributed.isDoublePage
+        ? (() => {
+            const p1 = vIdx * 2 + 1;
+            const p2 = Math.min(p1 + 1, distributed.pages.length);
+            return p1 === p2 ? `page-${p1}` : `pages-${p1}-${p2}`;
+          })()
+        : `page-${vIdx + 1}`;
+      const filename = `${baseSlug}-${suffix}.png`;
+
+      const link = document.createElement('a');
+      link.href = rendered.dataUrl;
+      link.download = filename;
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      results.push({ ...rendered, filename });
+
+      if (vIdx < totalViews - 1) {
+        await delayMs(240);
+      }
+    }
+  } finally {
+    root.unmount();
+    if (host.parentNode) {
+      host.parentNode.removeChild(host);
+    }
+  }
+
+  return results;
 }

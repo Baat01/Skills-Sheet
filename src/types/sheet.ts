@@ -87,12 +87,18 @@ export interface StatItem {
   value: string;
 }
 
+export interface SheetPage {
+  id: string;
+  title?: string;
+}
+
 export interface Section {
   id: string;
   title: string; // ex: "Passives", "Actives", "Ninjutsu"
   columnTarget: ColumnTarget; // page gauche/droite en mode Grimoire
   columnsCount: ColumnsCount; // nombre de colonnes internes de compétences
   skills: Skill[];
+  pageIndex?: number; // index 0-based de la page cible (multi-pages)
   fontScale?: number; // rétrocompatibilité : facteur commun de la section (0.65 à 1.6)
   titleFontScale?: number; // facteur de taille des titres de la section (0.65 à 1.6)
   descFontScale?: number; // facteur de taille des descriptions de la section (0.65 à 1.6)
@@ -110,11 +116,13 @@ export interface CharacterSheet {
   stats: StatItem[];
   sections: Section[];
 
-  // Champs optionnels rétrocompatibles (multi-fiches, thèmes, alignement & taille de police)
+  // Champs optionnels rétrocompatibles (multi-fiches, multi-pages, thèmes, alignement & taille de police)
   characterName?: string;
   themeId?: string;
   runeAccent?: RuneAccent;
   customThemeConfig?: CustomThemeConfig;
+  pages?: SheetPage[];
+  statsPageIndex?: number;
   skillFontScale?: number; // rétrocompatibilité : facteur global commun (0.65 à 1.6)
   skillTitleFontScale?: number; // facteur global des titres de compétences (0.65 à 1.6)
   skillDescFontScale?: number; // facteur global des descriptions de compétences (0.65 à 1.6)
@@ -139,6 +147,8 @@ export type SheetMetaPatch = Partial<
     | 'statsTitle'
     | 'runeAccent'
     | 'customThemeConfig'
+    | 'pages'
+    | 'statsPageIndex'
     | 'skillFontScale'
     | 'skillTitleFontScale'
     | 'skillDescFontScale'

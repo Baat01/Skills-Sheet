@@ -4,14 +4,17 @@ import { StatsBlock } from '../components/canvas/StatsBlock';
 import type { CharacterSheet, RuneAccent, Section } from '../types/sheet';
 import {
   SECTION_DENSITY_CLASSES,
+  distributeSheetByPages,
   getSkillFlexContainerStyle,
   getSkillFlexItemStyle,
   resolveOrphanJustifyClass,
-  splitSectionsForDoublePage,
 } from './layoutHelpers';
 
 export interface GrimoireThemeProps {
   sheet: CharacterSheet;
+  spreadIndex?: number;
+  singlePageIndex?: number;
+  mobileFluid?: boolean;
 }
 
 interface RunePalette {
@@ -254,6 +257,48 @@ function SpineCornerCap({
   );
 }
 
+function GrimoireBlankWatermark({ palette }: { palette: RunePalette }) {
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center py-12 opacity-30 select-none pointer-events-none">
+      <svg
+        viewBox="0 0 180 180"
+        className="w-40 h-40"
+        fill="none"
+        aria-hidden="true"
+      >
+        <circle
+          cx="90"
+          cy="90"
+          r="72"
+          stroke="#6b5234"
+          strokeWidth="1.2"
+          strokeDasharray="4 4"
+        />
+        <circle cx="90" cy="90" r="54" stroke="#6b5234" strokeWidth="1" />
+        <polygon
+          points="90,26 146,124 34,124"
+          stroke="#6b5234"
+          strokeWidth="1.1"
+        />
+        <polygon
+          points="90,154 146,56 34,56"
+          stroke="#6b5234"
+          strokeWidth="1.1"
+        />
+        <circle
+          cx="90"
+          cy="90"
+          r="14"
+          stroke={palette.glow}
+          strokeWidth="1.3"
+          strokeOpacity="0.65"
+        />
+        <circle cx="90" cy="90" r="4" fill="#6b5234" />
+      </svg>
+    </div>
+  );
+}
+
 function GrimoireSectionBlock({
   section,
   sheet,
@@ -269,7 +314,7 @@ function GrimoireSectionBlock({
   );
 
   return (
-    <section className="w-full">
+    <section className="w-full min-w-0">
       <h2
         className={[
           'font-display font-small-caps font-semibold tracking-[0.04em] text-[#140f0b]',
@@ -282,7 +327,7 @@ function GrimoireSectionBlock({
 
       {section.skills.length > 0 ? (
         <div
-          className={`flex flex-wrap ${orphanJustifyClass} items-start`}
+          className={`flex flex-wrap ${orphanJustifyClass} items-start book-skills-grid`}
           style={getSkillFlexContainerStyle(density)}
         >
           {section.skills.map((skill) => (
@@ -320,12 +365,18 @@ function GrimoirePage({
   palette,
   horizontalTile,
   verticalTile,
+  pageSlot,
+  pageIndex,
+  compactMobile = false,
   children,
 }: {
   side: 'left' | 'right';
   palette: RunePalette;
   horizontalTile: string;
   verticalTile: string;
+  pageSlot?: 'left' | 'right';
+  pageIndex?: number;
+  compactMobile?: boolean;
   children: React.ReactNode;
 }) {
   const isLeft = side === 'left';
@@ -350,14 +401,22 @@ function GrimoirePage({
 
   return (
     <div
-      className="relative flex-1 flex flex-col min-w-0"
+      data-book-page-slot={pageSlot}
+      data-book-page-index={pageIndex}
+      className="relative flex-1 flex flex-col min-w-0 book-page-face"
       style={parchmentStyle}
     >
       {/* Marge parchemin autour du cadre runique */}
       <div
         className={[
-          'flex-1 flex flex-col py-3',
-          isLeft ? 'pl-3.5 pr-4' : 'pl-4 pr-3.5',
+          'flex-1 flex flex-col',
+          compactMobile
+            ? isLeft
+              ? 'py-2 pl-2 pr-2.5'
+              : 'py-2 pl-2.5 pr-2'
+            : isLeft
+              ? 'py-3 pl-3.5 pr-4'
+              : 'py-3 pl-4 pr-3.5',
         ].join(' ')}
       >
         {/* Bandeau runique supérieur extensible */}
@@ -396,7 +455,12 @@ function GrimoirePage({
         </div>
 
         {/* Corps central extensible verticalement à l'infini */}
-        <div className="flex-1 flex items-stretch min-h-[680px]">
+        <div
+          className={[
+            'flex-1 flex items-stretch',
+            compactMobile ? 'min-h-[420px]' : 'min-h-[680px]',
+          ].join(' ')}
+        >
           {/* Bande runique verticale extérieure (page gauche) */}
           {isLeft && (
             <div className="w-[22px] shrink-0 mx-[3px] -my-1 py-[6px] bg-[#1d1a1c] border-x border-[#4c474a]">
@@ -411,7 +475,7 @@ function GrimoirePage({
             </div>
           )}
 
-          {/* Filet ornemental côté reliure (page droite) — continuité tonale et géométrique exacte avec SpineCornerCap */}
+          {/* Filet ornemental côté reliure (page droite) */}
           {!isLeft && (
             <div
               className="w-[6px] shrink-0 ml-[1px] -my-[3px] border-l border-r border-[#575156]"
@@ -423,17 +487,21 @@ function GrimoirePage({
             />
           )}
 
-          {/* Zone de contenu parchemin avec dégagement propre face à l'ombre de reliure */}
+          {/* Zone de contenu parchemin */}
           <div
             className={[
-              'flex-1 min-w-0 flex flex-col justify-between py-5',
-              isLeft ? 'pl-5 pr-7' : 'pl-7 pr-5',
+              'flex-1 min-w-0 flex flex-col justify-between',
+              compactMobile
+                ? 'py-3.5 px-3'
+                : isLeft
+                  ? 'py-5 pl-5 pr-7'
+                  : 'py-5 pl-7 pr-5',
             ].join(' ')}
           >
             {children}
           </div>
 
-          {/* Filet ornemental côté reliure (page gauche) — continuité tonale et géométrique exacte avec SpineCornerCap */}
+          {/* Filet ornemental côté reliure (page gauche) */}
           {isLeft && (
             <div
               className="w-[6px] shrink-0 mr-[1px] -my-[3px] border-l border-r border-[#575156]"
@@ -499,20 +567,232 @@ function GrimoirePage({
   );
 }
 
-export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
+export interface GrimoirePageSurfaceProps {
+  sheet: CharacterSheet;
+  pageIndex: number;
+  side: 'left' | 'right';
+  sections: Section[];
+  showStats: boolean;
+  pageTitle?: string;
+  isBlankTrailingPage?: boolean;
+  pageSlot?: 'left' | 'right';
+  compactMobile?: boolean;
+}
+
+/**
+ * Rend une face individuelle de page du Grimoire (réutilisée par les double-pages et l'animation 3D).
+ */
+export function GrimoirePageSurface({
+  sheet,
+  pageIndex,
+  side,
+  sections,
+  showStats,
+  pageTitle,
+  isBlankTrailingPage = false,
+  pageSlot,
+  compactMobile = false,
+}: GrimoirePageSurfaceProps) {
   const accent = sheet.runeAccent ?? 'violet';
   const palette = RUNE_PALETTES[accent];
   const horizontalTile = buildHorizontalRuneTileDataUrl(palette);
   const verticalTile = buildVerticalRuneTileDataUrl(palette);
-
-  const { left: leftSections, right: rightSections } =
-    splitSectionsForDoublePage(sheet.sections);
-
   const densityClasses = SECTION_DENSITY_CLASSES[sheet.layoutDensity];
+
+  const trimmedPageTitle = pageTitle?.trim();
+  const pageFooterText = trimmedPageTitle
+    ? `${trimmedPageTitle} · ${pageIndex + 1}`
+    : `${pageIndex + 1}`;
+
+  return (
+    <GrimoirePage
+      side={side}
+      palette={palette}
+      horizontalTile={horizontalTile}
+      verticalTile={verticalTile}
+      pageSlot={pageSlot}
+      pageIndex={pageIndex}
+      compactMobile={compactMobile}
+    >
+      {isBlankTrailingPage ? (
+        <GrimoireBlankWatermark palette={palette} />
+      ) : (
+        <div className="flex-1 flex flex-col justify-between min-w-0">
+          <div className={densityClasses.sectionStackGapClass}>
+            {sections.map((section) => (
+              <GrimoireSectionBlock
+                key={section.id}
+                section={section}
+                sheet={sheet}
+              />
+            ))}
+          </div>
+
+          {showStats && sheet.stats.length > 0 && (
+            <div className="mt-7 pt-2">
+              <StatsBlock
+                title={sheet.statsTitle}
+                stats={sheet.stats}
+                density={sheet.layoutDensity}
+                columns={compactMobile ? 1 : sheet.stats.length >= 4 ? 2 : 1}
+                align="center"
+                orphanAlign={sheet.statsOrphanAlign}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Numéro / titre discret en pied de page */}
+      <footer
+        className={[
+          'pt-3 mt-2 font-display text-[11px] font-semibold tracking-[0.12em] text-[#5e482c]/75 select-none',
+          compactMobile
+            ? 'text-center'
+            : side === 'left'
+              ? 'text-left'
+              : 'text-right',
+        ].join(' ')}
+      >
+        {pageFooterText}
+      </footer>
+    </GrimoirePage>
+  );
+}
+
+export function GrimoireTheme({
+  sheet,
+  spreadIndex = 0,
+  singlePageIndex,
+  mobileFluid = false,
+}: GrimoireThemeProps) {
+  const {
+    pages,
+    sectionsByPage,
+    statsPageIndex,
+    spreadCount,
+  } = distributeSheetByPages(sheet);
+
+  const clampedSpreadIndex = Math.max(
+    0,
+    Math.min(spreadIndex, Math.max(0, spreadCount - 1))
+  );
+
+  // Mode 1 page fluide (téléphone / écran étroit < 900px)
+  if (singlePageIndex !== undefined) {
+    const clampedPageIdx = Math.max(
+      0,
+      Math.min(singlePageIndex, Math.max(0, pages.length - 1))
+    );
+    const pageSide: 'left' | 'right' =
+      clampedPageIdx % 2 === 0 ? 'left' : 'right';
+    const pageSections = sectionsByPage[clampedPageIdx] ?? [];
+    const showStatsInline =
+      sheet.stats.length > 0 &&
+      (sheet.statsPlacement === 'bottom'
+        ? Math.floor(statsPageIndex / 2) === Math.floor(clampedPageIdx / 2) &&
+          (clampedPageIdx % 2 === 0 ||
+            clampedPageIdx === statsPageIndex)
+        : statsPageIndex === clampedPageIdx);
+
+    return (
+      <div
+        data-book-single-page={clampedPageIdx}
+        className={[
+          mobileFluid ? 'w-full max-w-[540px] mx-auto px-2.5 pt-3 pb-6 book-mobile-fluid' : 'w-[760px] px-6 pt-5 pb-8',
+          'select-none',
+        ].join(' ')}
+        style={{
+          background:
+            'radial-gradient(ellipse at 50% 0%, #101728 0%, #060913 58%, #020307 100%)',
+        }}
+      >
+        {sheet.sheetTitle.trim().length > 0 && (
+          <header className="text-center mb-3">
+            <h1
+              className={[
+                'font-display font-bold uppercase tracking-[0.1em] leading-tight text-[#e8d9b5]',
+                mobileFluid ? 'text-[22px]' : 'text-[30px]',
+              ].join(' ')}
+              style={{
+                textShadow:
+                  '0 2px 6px rgba(0, 0, 0, 0.9), 0 0 18px rgba(212, 175, 102, 0.16)',
+              }}
+            >
+              {sheet.sheetTitle}
+            </h1>
+          </header>
+        )}
+
+        <div
+          className="relative rounded-[10px] p-[8px]"
+          style={{
+            background:
+              'linear-gradient(180deg, #4b3526 0%, #2f2017 12%, #241811 85%, #19100b 100%)',
+            border: '1px solid #5e4433',
+            boxShadow:
+              '0 18px 40px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 224, 186, 0.16)',
+          }}
+        >
+          <div
+            className="relative rounded-[4px] p-[3px]"
+            style={{
+              background:
+                'linear-gradient(90deg, #8e7552 0%, #bfa67f 3%, #5e4a31 6%, #bfa67f 94%, #8e7552 100%)',
+              boxShadow:
+                '0 4px 10px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(48, 34, 20, 0.65)',
+            }}
+          >
+            <div className="relative flex items-stretch rounded-[2px] overflow-hidden">
+              <GrimoirePageSurface
+                sheet={sheet}
+                pageIndex={clampedPageIdx}
+                side={pageSide}
+                sections={pageSections}
+                showStats={showStatsInline}
+                pageTitle={pages[clampedPageIdx]?.title}
+                compactMobile={mobileFluid}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const leftPageIndex = clampedSpreadIndex * 2;
+  const rightPageIndex = leftPageIndex + 1;
+  const hasRightPageContent = rightPageIndex < pages.length;
+
+  const leftSections = sectionsByPage[leftPageIndex] ?? [];
+  const rightSections = hasRightPageContent
+    ? (sectionsByPage[rightPageIndex] ?? [])
+    : [];
+
+  const statsSpreadIndex = Math.floor(statsPageIndex / 2);
+  const showLeftStats =
+    sheet.statsPlacement !== 'bottom' &&
+    statsPageIndex === leftPageIndex &&
+    sheet.stats.length > 0;
+  const showRightStats =
+    hasRightPageContent &&
+    sheet.statsPlacement !== 'bottom' &&
+    statsPageIndex === rightPageIndex &&
+    sheet.stats.length > 0;
+  const showBottomStats =
+    sheet.statsPlacement === 'bottom' &&
+    statsSpreadIndex === clampedSpreadIndex &&
+    sheet.stats.length > 0;
 
   return (
     <div
-      className="w-[1580px] px-10 pt-6 pb-10 select-none"
+      data-book-spread={clampedSpreadIndex}
+      className={[
+        'w-[1580px] px-10 pt-6 pb-10 select-none book-spread-root',
+        mobileFluid ? 'book-mobile-fluid' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={{
         background:
           'radial-gradient(ellipse at 50% 0%, #101728 0%, #060913 58%, #020307 100%)',
@@ -522,7 +802,7 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
       {sheet.sheetTitle.trim().length > 0 && (
         <header className="text-center mb-4">
           <h1
-            className="font-display font-bold uppercase tracking-[0.11em] text-[38px] leading-tight text-[#e8d9b5]"
+            className="font-display font-bold uppercase tracking-[0.11em] text-[38px] leading-tight text-[#e8d9b5] book-sheet-title"
             style={{
               textShadow:
                 '0 2px 6px rgba(0, 0, 0, 0.9), 0 0 18px rgba(212, 175, 102, 0.16)',
@@ -535,7 +815,7 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
 
       {/* Couverture cuir sombre du grimoire */}
       <div
-        className="relative rounded-[10px] p-[13px]"
+        className="relative rounded-[10px] p-[13px] book-leather-cover"
         style={{
           background:
             'linear-gradient(180deg, #4b3526 0%, #2f2017 12%, #241811 85%, #19100b 100%)',
@@ -546,7 +826,7 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
       >
         {/* Effet tranche de pages empilées à gauche, droite et en bas */}
         <div
-          className="relative rounded-[4px] p-[5px]"
+          className="relative rounded-[4px] p-[5px] book-page-edges"
           style={{
             background:
               'linear-gradient(90deg, #8e7552 0%, #bfa67f 1.5%, #5e4a31 3%, #bfa67f 50%, #5e4a31 97%, #bfa67f 98.5%, #8e7552 100%)',
@@ -555,71 +835,34 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
           }}
         >
           {/* Double page ouverte */}
-          <div className="relative flex items-stretch rounded-[2px] overflow-hidden">
-            {/* Page gauche */}
-            <GrimoirePage
+          <div
+            data-book-spread-pages="true"
+            className="relative flex items-stretch rounded-[2px] overflow-hidden book-spread-row"
+          >
+            <GrimoirePageSurface
+              sheet={sheet}
+              pageIndex={leftPageIndex}
               side="left"
-              palette={palette}
-              horizontalTile={horizontalTile}
-              verticalTile={verticalTile}
-            >
-              <div className={densityClasses.sectionStackGapClass}>
-                {leftSections.map((section) => (
-                  <GrimoireSectionBlock
-                    key={section.id}
-                    section={section}
-                    sheet={sheet}
-                  />
-                ))}
-              </div>
+              pageSlot="left"
+              sections={leftSections}
+              showStats={showLeftStats}
+              pageTitle={pages[leftPageIndex]?.title}
+            />
 
-              {sheet.statsPlacement === 'left' && sheet.stats.length > 0 && (
-                <div className="mt-7 pt-2">
-                  <StatsBlock
-                    title={sheet.statsTitle}
-                    stats={sheet.stats}
-                    density={sheet.layoutDensity}
-                    columns={sheet.stats.length >= 4 ? 2 : 1}
-                    align="center"
-                    orphanAlign={sheet.statsOrphanAlign}
-                  />
-                </div>
-              )}
-            </GrimoirePage>
-
-            {/* Page droite */}
-            <GrimoirePage
+            <GrimoirePageSurface
+              sheet={sheet}
+              pageIndex={rightPageIndex}
               side="right"
-              palette={palette}
-              horizontalTile={horizontalTile}
-              verticalTile={verticalTile}
-            >
-              <div className={densityClasses.sectionStackGapClass}>
-                {rightSections.map((section) => (
-                  <GrimoireSectionBlock
-                    key={section.id}
-                    section={section}
-                    sheet={sheet}
-                  />
-                ))}
-              </div>
-
-              {sheet.statsPlacement === 'right' && sheet.stats.length > 0 && (
-                <div className="mt-7 pt-2">
-                  <StatsBlock
-                    title={sheet.statsTitle}
-                    stats={sheet.stats}
-                    density={sheet.layoutDensity}
-                    columns={sheet.stats.length >= 4 ? 2 : 1}
-                    align="center"
-                    orphanAlign={sheet.statsOrphanAlign}
-                  />
-                </div>
-              )}
-            </GrimoirePage>
+              pageSlot="right"
+              sections={rightSections}
+              showStats={showRightStats}
+              pageTitle={pages[rightPageIndex]?.title}
+              isBlankTrailingPage={!hasRightPageContent}
+            />
 
             {/* Reliure centrale réaliste en dégradé */}
             <div
+              data-book-spine="true"
               className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[76px] z-20"
               style={{
                 background:
@@ -628,6 +871,7 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
             />
             {/* Reflet subtil de courbure du papier autour du pli */}
             <div
+              data-book-spine="true"
               className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[2px] z-20"
               style={{
                 background: 'rgba(10, 5, 2, 0.85)',
@@ -636,9 +880,10 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
           </div>
 
           {/* Placement "bottom" : cartouche parchemin encadré centré en bas du grimoire */}
-          {sheet.statsPlacement === 'bottom' && sheet.stats.length > 0 && (
+          {showBottomStats && (
             <div
-              className="relative z-30 border-t border-[#7c6442]/75 px-10 py-4 flex justify-center overflow-hidden"
+              data-book-bottom-stats-page={statsPageIndex}
+              className="relative z-30 border-t border-[#7c6442]/75 px-10 py-4 flex justify-center overflow-hidden book-bottom-stats"
               style={{
                 background:
                   'linear-gradient(180deg, #d5bf97 0%, #e1d2b3 45%, #cbb286 100%)',
@@ -647,6 +892,7 @@ export function GrimoireTheme({ sheet }: GrimoireThemeProps) {
             >
               {/* Prolongement subtil de la reliure centrale derrière le cartouche */}
               <div
+                data-book-spine="true"
                 className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[76px] opacity-40"
                 style={{
                   background:

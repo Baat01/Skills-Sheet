@@ -7,18 +7,26 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useActiveSheet, useSheetStore } from '../../store/useSheetStore';
+import {
+  distributeSheetByPages,
+  getPageLabel,
+} from '../../themes/layoutHelpers';
 
 export interface StatsEditorProps {
   focusNonce?: number;
+  onFocusPage?: (pageIndex: number) => void;
 }
 
-export function StatsEditor({ focusNonce }: StatsEditorProps) {
+export function StatsEditor({ focusNonce, onFocusPage }: StatsEditorProps) {
   const sheet = useActiveSheet();
   const setStatsTitle = useSheetStore((state) => state.setStatsTitle);
+  const setStatsPageIndex = useSheetStore((state) => state.setStatsPageIndex);
   const addStat = useSheetStore((state) => state.addStat);
   const updateStat = useSheetStore((state) => state.updateStat);
   const deleteStat = useSheetStore((state) => state.deleteStat);
   const reorderStat = useSheetStore((state) => state.reorderStat);
+
+  const distributed = distributeSheetByPages(sheet);
 
   const sectionRef = useRef<HTMLElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -81,6 +89,49 @@ export function StatsEditor({ focusNonce }: StatsEditorProps) {
           className="w-full rounded-md border border-slate-800 bg-slate-950/90 px-2.5 py-1.5 text-sm font-display tracking-wide text-parchment-100 placeholder-slate-600 focus:border-amber-500/70 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
         />
       </div>
+
+      {distributed.pages.length > 1 && (
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="stats-editor-page-select"
+            className="text-[11px] font-medium text-slate-400"
+          >
+            Afficher sur
+          </label>
+          <select
+            id="stats-editor-page-select"
+            value={
+              distributed.isDoublePage && sheet.statsPlacement === 'bottom'
+                ? String(Math.floor(distributed.statsPageIndex / 2) * 2)
+                : String(distributed.statsPageIndex)
+            }
+            onChange={(e) => {
+              const idx = Number.parseInt(e.target.value, 10);
+              if (Number.isFinite(idx)) {
+                setStatsPageIndex(idx);
+                onFocusPage?.(idx);
+              }
+            }}
+            className="rounded border border-slate-800 bg-slate-950/90 px-2 py-1 text-[11px] text-amber-200 focus:border-amber-500/70 focus:outline-none max-w-[190px]"
+          >
+            {distributed.isDoublePage && sheet.statsPlacement === 'bottom'
+              ? Array.from({ length: distributed.spreadCount }, (_, sIdx) => {
+                  const p1 = sIdx * 2 + 1;
+                  const p2 = Math.min(p1 + 1, distributed.pages.length);
+                  return (
+                    <option key={sIdx} value={String(sIdx * 2)}>
+                      {p1 === p2 ? `Page ${p1}` : `Pages ${p1}–${p2}`}
+                    </option>
+                  );
+                })
+              : distributed.pages.map((page, pageIdx) => (
+                  <option key={page.id} value={String(pageIdx)}>
+                    {getPageLabel(pageIdx, page, distributed.isDoublePage)}
+                  </option>
+                ))}
+          </select>
+        </div>
+      )}
 
       <div className="space-y-1.5">
         {sheet.stats.length === 0 ? (

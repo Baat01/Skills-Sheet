@@ -2,6 +2,12 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { createBlankSheet, createDemoSheet } from '../data/demoSheet';
 import {
+  getMinPageCountForSheet,
+  getSheetPages,
+  isDoublePageTheme,
+  resolveStatsPageIndex,
+} from '../themes/layoutHelpers';
+import {
   DEFAULT_CUSTOM_THEME_CONFIG,
   clampFontScale,
   type BackgroundFitMode,
@@ -22,6 +28,7 @@ import {
   type SectionOrphanAlign,
   type SectionPatch,
   type SheetMetaPatch,
+  type SheetPage,
   type SheetTheme,
   type Skill,
   type SkillPatch,
@@ -138,6 +145,14 @@ function cloneSheetWithNewIds(source: CharacterSheet): CharacterSheet {
           padding: { ...source.customThemeConfig.padding },
         }
       : undefined,
+    ...(source.pages
+      ? {
+          pages: source.pages.map((page) => ({
+            ...page,
+            id: generateId('page'),
+          })),
+        }
+      : {}),
     stats: source.stats.map((stat) => ({
       ...stat,
       id: generateId('stat'),
@@ -354,6 +369,11 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
       columnTarget: rawSection.columnTarget,
       columnsCount: rawSection.columnsCount,
       skills,
+      ...(typeof rawSection.pageIndex === 'number' &&
+      Number.isInteger(rawSection.pageIndex) &&
+      rawSection.pageIndex >= 0
+        ? { pageIndex: rawSection.pageIndex }
+        : {}),
       ...(typeof rawSection.fontScale === 'number' &&
       Number.isFinite(rawSection.fontScale)
         ? { fontScale: clampFontScale(rawSection.fontScale) }
@@ -372,6 +392,27 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
     });
   }
 
+  let parsedPages: SheetPage[] | undefined;
+  if (Array.isArray(parsed.pages) && parsed.pages.length > 0) {
+    const validPages: SheetPage[] = [];
+    for (const rawPage of parsed.pages) {
+      if (isRecord(rawPage)) {
+        validPages.push({
+          id:
+            typeof rawPage.id === 'string' && rawPage.id.trim().length > 0
+              ? rawPage.id
+              : generateId('page'),
+          ...(typeof rawPage.title === 'string' && rawPage.title.trim().length > 0
+            ? { title: rawPage.title }
+            : {}),
+        });
+      }
+    }
+    if (validPages.length > 0) {
+      parsedPages = validPages;
+    }
+  }
+
   const sheet: CharacterSheet = {
     id:
       typeof parsed.id === 'string' && parsed.id.trim().length > 0
@@ -384,6 +425,12 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
     statsTitle: parsed.statsTitle,
     stats,
     sections,
+    ...(parsedPages ? { pages: parsedPages } : {}),
+    ...(typeof parsed.statsPageIndex === 'number' &&
+    Number.isInteger(parsed.statsPageIndex) &&
+    parsed.statsPageIndex >= 0
+      ? { statsPageIndex: parsed.statsPageIndex }
+      : {}),
     ...(typeof parsed.customBackgroundUrl === 'string'
       ? { customBackgroundUrl: parsed.customBackgroundUrl }
       : {}),
@@ -574,6 +621,14 @@ export interface SheetStoreActions {
     skillId: string,
     delta: number
   ) => void;
+
+  // Multi-pages (Grimoire / Parchemin / Custom)
+  addPage: (count?: 1 | 2) => number;
+  removePage: (pageIndex: number) => void;
+  renamePage: (pageIndex: number, title: string) => void;
+  reorderPages: (fromIndex: number, toIndex: number) => void;
+  moveSectionToPage: (sectionId: string, pageIndex: number | undefined) => void;
+  setStatsPageIndex: (pageIndex: number | undefined) => void;
 
   // Sections (CRUD + réordonnancement)
   addSection: (section?: Partial<Omit<Section, 'id' | 'skills'>>) => string;
@@ -881,7 +936,27 @@ export const useSheetStore = create<SheetStore>()(
       },
 
       setStatsPlacement: (statsPlacement) => {
-        get().updateSheetMeta({ statsPlacement });
+        set((state) =>
+          mapActiveSheet(state, (sheet) => {
+            if (!isDoublePageTheme(sheet) || statsPlacement === 'bottom') {
+              return { ...sheet, statsPlacement };
+            }
+            const pages = getSheetPages(sheet);
+            const currentIdx = resolveStatsPageIndex(sheet, pages.length);
+            const spreadBase = Math.floor(currentIdx / 2) * 2;
+            const targetIdx =
+              statsPlacement === 'right'
+                ? Math.min(spreadBase + 1, pages.length - 1)
+                : spreadBase;
+            return {
+              ...sheet,
+              statsPlacement,
+              ...(sheet.statsPageIndex !== undefined || spreadBase > 0
+                ? { statsPageIndex: targetIdx }
+                : {}),
+            };
+          })
+        );
       },
 
       setStatsTitle: (statsTitle) => {
@@ -1072,6 +1147,222 @@ export const useSheetStore = create<SheetStore>()(
         get().setSkillDescFontScale(sectionId, skillId, nextScale);
       },
 
+      // ─── Multi-pages ────────────────────────────────────────────────────────
+      addPage: (count = 1) => {
+        const activeSheet = selectActiveSheet(get());
+        const existingPages = getSheetPages(activeSheet).map((p, idx) => ({
+          id: p.id.startsWith('default-page-') ? generateId('page') : p.id,
+          ...(p.title !== undefined
+            ? { title: p.title }
+            : idx < 2 && activeSheet.pages === undefined
+              ? {}
+              : {}),
+        }));
+        const firstNewIndex = existingPages.length;
+        const added: SheetPage[] = Array.from({ length: count }, () => ({
+          id: generateId('page'),
+        }));
+
+        get().updateSheetMeta({ pages: [...existingPages, ...added] });
+        return firstNewIndex;
+      },
+
+      removePage: (pageIndex) => {
+        set((state) =>
+          mapActiveSheet(state, (sheet) => {
+            const pages = getSheetPages(sheet).map((p) => ({
+              ...p,
+              id: p.id.startsWith('default-page-') ? generateId('page') : p.id,
+            }));
+            const minCount = getMinPageCountForSheet(sheet);
+            if (
+              pages.length <= minCount ||
+              pageIndex < 0 ||
+              pageIndex >= pages.length
+            ) {
+              return sheet;
+            }
+
+            const nextPages = pages.filter((_, idx) => idx !== pageIndex);
+            const fallbackTarget = Math.max(0, pageIndex - 1);
+
+            const remapIndex = (idx: number): number => {
+              if (idx === pageIndex) return fallbackTarget;
+              if (idx > pageIndex) return idx - 1;
+              return idx;
+            };
+
+            const nextSections = sheet.sections.map((section) => {
+              if (section.pageIndex === undefined) {
+                if (pageIndex <= 1) {
+                  const legacyIdx =
+                    section.columnTarget === 'right'
+                      ? 1
+                      : section.columnTarget === 'left'
+                        ? 0
+                        : undefined;
+                  if (legacyIdx !== undefined && legacyIdx >= pageIndex) {
+                    const nextIdx = remapIndex(legacyIdx);
+                    return {
+                      ...section,
+                      pageIndex: nextIdx,
+                      columnTarget: nextIdx % 2 === 0 ? ('left' as const) : ('right' as const),
+                    };
+                  }
+                }
+                return section;
+              }
+
+              const nextIdx = remapIndex(section.pageIndex);
+              return {
+                ...section,
+                pageIndex: nextIdx,
+                columnTarget:
+                  nextIdx % 2 === 0 ? ('left' as const) : ('right' as const),
+              };
+            });
+
+            const currentStatsIdx = resolveStatsPageIndex(sheet, pages.length);
+            const nextStatsIdx = remapIndex(currentStatsIdx);
+            const nextStatsPlacement =
+              sheet.statsPlacement === 'bottom' || !isDoublePageTheme(sheet)
+                ? sheet.statsPlacement
+                : nextStatsIdx % 2 === 0
+                  ? ('left' as const)
+                  : ('right' as const);
+
+            return {
+              ...sheet,
+              pages: nextPages,
+              sections: nextSections,
+              statsPageIndex: nextStatsIdx,
+              statsPlacement: nextStatsPlacement,
+            };
+          })
+        );
+      },
+
+      renamePage: (pageIndex, title) => {
+        set((state) =>
+          mapActiveSheet(state, (sheet) => {
+            const pages = getSheetPages(sheet).map((p) => ({
+              ...p,
+              id: p.id.startsWith('default-page-') ? generateId('page') : p.id,
+            }));
+            if (pageIndex < 0 || pageIndex >= pages.length) return sheet;
+
+            const trimmed = title;
+            pages[pageIndex] = {
+              id: pages[pageIndex].id,
+              ...(trimmed.trim().length > 0 ? { title: trimmed } : {}),
+            };
+            return { ...sheet, pages };
+          })
+        );
+      },
+
+      reorderPages: (fromIndex, toIndex) => {
+        set((state) =>
+          mapActiveSheet(state, (sheet) => {
+            const pages = getSheetPages(sheet).map((p) => ({
+              ...p,
+              id: p.id.startsWith('default-page-') ? generateId('page') : p.id,
+            }));
+            if (
+              fromIndex < 0 ||
+              fromIndex >= pages.length ||
+              toIndex < 0 ||
+              toIndex >= pages.length ||
+              fromIndex === toIndex
+            ) {
+              return sheet;
+            }
+
+            const indexedPages = pages.map((page, idx) => ({ page, oldIdx: idx }));
+            const reordered = reorderList(indexedPages, fromIndex, toIndex);
+            const oldToNew = new Map<number, number>();
+            reordered.forEach((entry, newIdx) => {
+              oldToNew.set(entry.oldIdx, newIdx);
+            });
+
+            const nextSections = sheet.sections.map((section) => {
+              if (section.pageIndex === undefined) {
+                if (section.columnTarget === 'auto') return section;
+                const oldIdx = section.columnTarget === 'right' ? 1 : 0;
+                const nextIdx = oldToNew.get(oldIdx) ?? oldIdx;
+                return {
+                  ...section,
+                  pageIndex: nextIdx,
+                  columnTarget:
+                    nextIdx % 2 === 0 ? ('left' as const) : ('right' as const),
+                };
+              }
+              const nextIdx = oldToNew.get(section.pageIndex) ?? section.pageIndex;
+              return {
+                ...section,
+                pageIndex: nextIdx,
+                columnTarget:
+                  nextIdx % 2 === 0 ? ('left' as const) : ('right' as const),
+              };
+            });
+
+            const oldStatsIdx = resolveStatsPageIndex(sheet, pages.length);
+            const nextStatsIdx = oldToNew.get(oldStatsIdx) ?? oldStatsIdx;
+            const nextStatsPlacement =
+              sheet.statsPlacement === 'bottom' || !isDoublePageTheme(sheet)
+                ? sheet.statsPlacement
+                : nextStatsIdx % 2 === 0
+                  ? ('left' as const)
+                  : ('right' as const);
+
+            return {
+              ...sheet,
+              pages: reordered.map((entry) => entry.page),
+              sections: nextSections,
+              statsPageIndex: nextStatsIdx,
+              statsPlacement: nextStatsPlacement,
+            };
+          })
+        );
+      },
+
+      moveSectionToPage: (sectionId, pageIndex) => {
+        if (pageIndex === undefined) {
+          get().updateSection(sectionId, {
+            pageIndex: undefined,
+            columnTarget: 'auto',
+          });
+          return;
+        }
+        const safeIdx = Math.max(0, Math.floor(pageIndex));
+        get().updateSection(sectionId, {
+          pageIndex: safeIdx,
+          columnTarget: safeIdx % 2 === 0 ? 'left' : 'right',
+        });
+      },
+
+      setStatsPageIndex: (pageIndex) => {
+        set((state) =>
+          mapActiveSheet(state, (sheet) => {
+            if (pageIndex === undefined) {
+              return { ...sheet, statsPageIndex: undefined };
+            }
+            const safeIdx = Math.max(0, Math.floor(pageIndex));
+            const nextPlacement =
+              sheet.statsPlacement === 'bottom' || !isDoublePageTheme(sheet)
+                ? sheet.statsPlacement
+                : safeIdx % 2 === 0
+                  ? ('left' as const)
+                  : ('right' as const);
+            return {
+              ...sheet,
+              statsPageIndex: safeIdx,
+              statsPlacement: nextPlacement,
+            };
+          })
+        );
+      },
+
       // ─── Sections ───────────────────────────────────────────────────────────
       addSection: (sectionInput) => {
         const newId = generateId('sec');
@@ -1080,6 +1371,9 @@ export const useSheetStore = create<SheetStore>()(
           title: sectionInput?.title ?? 'Nouvelle section :',
           columnTarget: sectionInput?.columnTarget ?? 'auto',
           columnsCount: sectionInput?.columnsCount ?? 2,
+          ...(sectionInput?.pageIndex !== undefined
+            ? { pageIndex: sectionInput.pageIndex }
+            : {}),
           skills: [],
         };
 

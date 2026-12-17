@@ -60,8 +60,8 @@ export function StatsBlock({
   textTone = 'dark',
   className = '',
 }: StatsBlockProps) {
-  const { onSelectStats } = useCanvasInteraction();
-  const isInteractive = Boolean(onSelectStats);
+  const { readOnly, onSelectStats } = useCanvasInteraction();
+  const isInteractive = Boolean(!readOnly && onSelectStats);
 
   if (stats.length === 0) {
     return null;

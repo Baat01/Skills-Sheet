@@ -1,9 +1,10 @@
-import type { CSSProperties } from 'react';
+import { useId, type CSSProperties } from 'react';
 import { SkillCard } from '../components/canvas/SkillCard';
 import { StatsBlock } from '../components/canvas/StatsBlock';
 import type { CharacterSheet, Section } from '../types/sheet';
 import {
   SECTION_DENSITY_CLASSES,
+  distributeSheetByPages,
   getSkillFlexContainerStyle,
   getSkillFlexItemStyle,
   resolveOrphanJustifyClass,
@@ -11,9 +12,21 @@ import {
 
 export interface ScrollThemeProps {
   sheet: CharacterSheet;
+  pageIndex?: number;
+  mobileFluid?: boolean;
+}
+
+function sanitizeSvgId(rawId: string): string {
+  return rawId.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
 function LeftParchmentCylinder() {
+  const uid = sanitizeSvgId(useId());
+  const topRimId = `scroll-top-rim-${uid}`;
+  const topFaceId = `scroll-top-face-${uid}`;
+  const botCapId = `scroll-bot-cap-${uid}`;
+  const botShadeId = `scroll-bot-shade-${uid}`;
+
   return (
     <div className="w-[108px] shrink-0 relative z-20 flex flex-col">
       {/* Sommet enroulé en spirale 3D */}
@@ -24,7 +37,7 @@ function LeftParchmentCylinder() {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="scroll-top-rim" x1="0%" y1="0%" x2="100%" y2="0%">
+            <linearGradient id={topRimId} x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#7c5e1a" />
               <stop offset="14%" stopColor="#b79030" />
               <stop offset="32%" stopColor="#e5cd6f" />
@@ -33,7 +46,7 @@ function LeftParchmentCylinder() {
               <stop offset="86%" stopColor="#ad872b" />
               <stop offset="100%" stopColor="#684e14" />
             </linearGradient>
-            <radialGradient id="scroll-top-face" cx="46%" cy="46%" r="54%">
+            <radialGradient id={topFaceId} cx="46%" cy="46%" r="54%">
               <stop offset="0%" stopColor="#f3ebd2" />
               <stop offset="55%" stopColor="#ded2ab" />
               <stop offset="85%" stopColor="#b99e5b" />
@@ -43,7 +56,7 @@ function LeftParchmentCylinder() {
           {/* Base cylindrique haute */}
           <path
             d="M2 24 C2 36, 106 36, 106 24 L106 46 L2 46 Z"
-            fill="url(#scroll-top-rim)"
+            fill={`url(#${topRimId})`}
           />
           {/* Ellipse supérieure du papier enroulé */}
           <ellipse
@@ -51,7 +64,7 @@ function LeftParchmentCylinder() {
             cy="22"
             rx="52"
             ry="19"
-            fill="url(#scroll-top-face)"
+            fill={`url(#${topFaceId})`}
             stroke="#73591f"
             strokeWidth="1.2"
           />
@@ -135,7 +148,7 @@ function LeftParchmentCylinder() {
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="scroll-bot-cap" x1="0%" y1="0%" x2="100%" y2="0%">
+            <linearGradient id={botCapId} x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#7c5e1a" />
               <stop offset="14%" stopColor="#b79030" />
               <stop offset="32%" stopColor="#e5cd6f" />
@@ -144,7 +157,7 @@ function LeftParchmentCylinder() {
               <stop offset="86%" stopColor="#ad872b" />
               <stop offset="100%" stopColor="#684e14" />
             </linearGradient>
-            <linearGradient id="scroll-bot-shade" x1="0%" y1="0%" x2="0%" y2="100%">
+            <linearGradient id={botShadeId} x1="0%" y1="0%" x2="0%" y2="100%">
               <stop offset="0%" stopColor="#3b2608" stopOpacity="0" />
               <stop offset="55%" stopColor="#3b2608" stopOpacity="0.22" />
               <stop offset="100%" stopColor="#261704" stopOpacity="0.58" />
@@ -152,11 +165,11 @@ function LeftParchmentCylinder() {
           </defs>
           <path
             d="M2 0 L106 0 L106 11 C106 25, 82 32, 54 32 C26 32, 2 25, 2 11 Z"
-            fill="url(#scroll-bot-cap)"
+            fill={`url(#${botCapId})`}
           />
           <path
             d="M2 0 L106 0 L106 11 C106 25, 82 32, 54 32 C26 32, 2 25, 2 11 Z"
-            fill="url(#scroll-bot-shade)"
+            fill={`url(#${botShadeId})`}
           />
           <path
             d="M2 11 C2 25, 26 32, 54 32 C82 32, 106 25, 106 11"
@@ -171,13 +184,17 @@ function LeftParchmentCylinder() {
 }
 
 function RightCarvedRoller() {
+  const uid = sanitizeSvgId(useId());
+  const rodTopId = `rod-grad-top-${uid}`;
+  const rodBotId = `rod-grad-bot-${uid}`;
+
   return (
     <div className="w-[26px] shrink-0 relative z-20 flex flex-col mt-[18px] mb-[12px]">
       {/* Pommeau supérieur */}
       <div className="h-[24px] shrink-0">
         <svg viewBox="0 0 26 24" className="w-full h-full block" aria-hidden="true">
           <defs>
-            <linearGradient id="rod-grad-top" x1="0%" y1="0%" x2="100%" y2="0%">
+            <linearGradient id={rodTopId} x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#1e1915" />
               <stop offset="35%" stopColor="#726557" />
               <stop offset="55%" stopColor="#9d8f7d" />
@@ -191,7 +208,7 @@ function RightCarvedRoller() {
             width="22"
             height="23"
             rx="4"
-            fill="url(#rod-grad-top)"
+            fill={`url(#${rodTopId})`}
             stroke="#16120f"
             strokeWidth="1"
           />
@@ -219,7 +236,7 @@ function RightCarvedRoller() {
       <div className="h-[24px] shrink-0">
         <svg viewBox="0 0 26 24" className="w-full h-full block" aria-hidden="true">
           <defs>
-            <linearGradient id="rod-grad-bot" x1="0%" y1="0%" x2="100%" y2="0%">
+            <linearGradient id={rodBotId} x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#1e1915" />
               <stop offset="35%" stopColor="#726557" />
               <stop offset="55%" stopColor="#9d8f7d" />
@@ -233,7 +250,7 @@ function RightCarvedRoller() {
             width="22"
             height="23"
             rx="4"
-            fill="url(#rod-grad-bot)"
+            fill={`url(#${rodBotId})`}
             stroke="#16120f"
             strokeWidth="1"
           />
@@ -326,7 +343,7 @@ function ScrollSectionColumn({
 
       {section.skills.length > 0 ? (
         <div
-          className={`flex flex-wrap ${orphanJustifyClass} items-start`}
+          className={`flex flex-wrap ${orphanJustifyClass} items-start book-skills-grid`}
           style={getSkillFlexContainerStyle(density)}
         >
           {section.skills.map((skill) => (
@@ -359,10 +376,26 @@ function ScrollSectionColumn({
   );
 }
 
-export function ScrollTheme({ sheet }: ScrollThemeProps) {
+export function ScrollTheme({
+  sheet,
+  pageIndex = 0,
+  mobileFluid = false,
+}: ScrollThemeProps) {
+  const { pages, sectionsByPage, statsPageIndex } =
+    distributeSheetByPages(sheet);
+  const clampedPageIdx = Math.max(
+    0,
+    Math.min(pageIndex, Math.max(0, pages.length - 1))
+  );
+  const pageSections = sectionsByPage[clampedPageIdx] ?? [];
+  const showStatsHere =
+    sheet.stats.length > 0 && statsPageIndex === clampedPageIdx;
+  const pageTitle = pages[clampedPageIdx]?.title?.trim();
+  const showPageFooter = pages.length > 1 || Boolean(pageTitle);
+
   const totalColumnUnits = Math.max(
     1,
-    sheet.sections.reduce((sum, section) => sum + section.columnsCount, 0)
+    pageSections.reduce((sum, section) => sum + section.columnsCount, 0)
   );
 
   // Largeur adaptative pour supporter 2, 5, 6 ou 7+ colonnes sans écrasement
@@ -374,7 +407,7 @@ export function ScrollTheme({ sheet }: ScrollThemeProps) {
         : 290;
 
   const sideStatsBonus =
-    sheet.statsPlacement !== 'bottom' && sheet.stats.length > 0 ? 250 : 0;
+    sheet.statsPlacement !== 'bottom' && showStatsHere ? 250 : 0;
 
   const scrollWidth = Math.max(
     1340,
@@ -398,9 +431,85 @@ export function ScrollTheme({ sheet }: ScrollThemeProps) {
       'linear-gradient(180deg, #b88d24 0%, #e1bf51 28%, #f0d776 52%, #cca537 82%, #926d18 100%)',
   };
 
+  if (mobileFluid) {
+    return (
+      <div
+        data-book-spread={clampedPageIdx}
+        className="w-full max-w-[560px] mx-auto px-2.5 pt-3 pb-7 select-none book-mobile-fluid"
+        style={{
+          background:
+            'radial-gradient(ellipse at 50% 0%, #141210 0%, #050506 60%, #020203 100%)',
+        }}
+      >
+        {sheet.sheetTitle.trim().length > 0 && (
+          <header className="text-center mb-3">
+            <h1
+              className="font-display font-bold uppercase tracking-[0.1em] text-[22px] leading-tight text-[#e8d9b5]"
+              style={{
+                textShadow:
+                  '0 2px 6px rgba(0, 0, 0, 0.92), 0 0 16px rgba(214, 178, 92, 0.16)',
+              }}
+            >
+              {sheet.sheetTitle}
+            </h1>
+          </header>
+        )}
+
+        <div
+          className="rounded-md overflow-hidden border border-[#8e6d24]/75 shadow-2xl"
+          style={{ boxShadow: '0 18px 40px rgba(0, 0, 0, 0.8)' }}
+        >
+          <div
+            className="h-[14px] border-b border-[#7a5b14]/70"
+            style={goldRibbonStyle}
+          />
+          <div
+            className="relative px-4 py-5 space-y-5 overflow-hidden"
+            style={paperStyle}
+          >
+            <ScrollWatermark />
+            <div className="relative z-10 space-y-5">
+              {pageSections.map((section) => (
+                <ScrollSectionColumn
+                  key={section.id}
+                  section={section}
+                  sheet={sheet}
+                />
+              ))}
+              {showStatsHere && (
+                <div className="pt-3 border-t border-[#9e9381]/45 flex justify-center">
+                  <StatsBlock
+                    title={sheet.statsTitle}
+                    stats={sheet.stats}
+                    density={sheet.layoutDensity}
+                    columns={1}
+                    align="center"
+                    orphanAlign={sheet.statsOrphanAlign}
+                  />
+                </div>
+              )}
+              {showPageFooter && (
+                <footer className="pt-2 text-center font-display text-[11px] font-semibold tracking-[0.12em] text-[#5e4d37]/80">
+                  {pageTitle
+                    ? `${pageTitle} · ${clampedPageIdx + 1}`
+                    : `${clampedPageIdx + 1}`}
+                </footer>
+              )}
+            </div>
+          </div>
+          <div
+            className="h-[14px] border-t border-[#7a5b14]/70"
+            style={goldRibbonStyle}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="px-9 pt-6 pb-10 select-none"
+      data-book-spread={clampedPageIdx}
+      className="px-9 pt-6 pb-10 select-none book-scroll-root"
       style={{
         width: `${scrollWidth}px`,
         background:
@@ -411,7 +520,7 @@ export function ScrollTheme({ sheet }: ScrollThemeProps) {
       {sheet.sheetTitle.trim().length > 0 && (
         <header className="text-center mb-4">
           <h1
-            className="font-display font-bold uppercase tracking-[0.11em] text-[38px] leading-tight text-[#e8d9b5]"
+            className="font-display font-bold uppercase tracking-[0.11em] text-[38px] leading-tight text-[#e8d9b5] book-sheet-title"
             style={{
               textShadow:
                 '0 2px 6px rgba(0, 0, 0, 0.92), 0 0 16px rgba(214, 178, 92, 0.16)',
@@ -423,13 +532,13 @@ export function ScrollTheme({ sheet }: ScrollThemeProps) {
       )}
 
       {/* Ensemble Parchemin : Cylindre gauche + Feuille centrale + Baguette droite */}
-      <div className="relative flex items-stretch min-h-[760px]">
+      <div className="relative flex items-stretch min-h-[760px] book-scroll-shell">
         {/* Rouleau gauche */}
         <LeftParchmentCylinder />
 
         {/* Corps central du parchemin déroulé */}
         <div
-          className="flex-1 min-w-0 flex flex-col mt-[28px] mb-[20px] -ml-[10px] -mr-[4px] relative z-10"
+          className="flex-1 min-w-0 flex flex-col mt-[28px] mb-[20px] -ml-[10px] -mr-[4px] relative z-10 book-scroll-body"
           style={{
             boxShadow: '0 22px 48px rgba(0, 0, 0, 0.78)',
           }}
@@ -445,7 +554,7 @@ export function ScrollTheme({ sheet }: ScrollThemeProps) {
 
           {/* Zone papier parchemin clair */}
           <div
-            className="flex-1 relative overflow-hidden flex flex-col justify-between pl-11 pr-9 pt-6 pb-7"
+            className="flex-1 relative overflow-hidden flex flex-col justify-between pl-11 pr-9 pt-6 pb-7 book-scroll-paper"
             style={paperStyle}
           >
             {/* Ombre portée douce du cylindre gauche sur le papier (décalée après le recouvrement -ml-[10px]) */}
@@ -461,9 +570,9 @@ export function ScrollTheme({ sheet }: ScrollThemeProps) {
             <ScrollWatermark />
 
             {/* Zone principale : Sections en colonnes + stats latérales si left/right */}
-            <div className="relative z-10 flex items-start gap-7 flex-1">
-              {sheet.statsPlacement === 'left' && sheet.stats.length > 0 && (
-                <div className="w-[220px] shrink-0 pr-5 border-r border-[#9e9381]/45 self-stretch">
+            <div className="relative z-10 flex items-start gap-7 flex-1 book-scroll-columns-wrap">
+              {sheet.statsPlacement === 'left' && showStatsHere && (
+                <div className="w-[220px] shrink-0 pr-5 border-r border-[#9e9381]/45 self-stretch book-scroll-side-stats">
                   <StatsBlock
                     title={sheet.statsTitle}
                     stats={sheet.stats}
@@ -476,12 +585,12 @@ export function ScrollTheme({ sheet }: ScrollThemeProps) {
               )}
 
               <div
-                className={`flex-1 min-w-0 grid items-start ${sectionColumnGapClass}`}
+                className={`flex-1 min-w-0 grid items-start book-scroll-sections-grid ${sectionColumnGapClass}`}
                 style={{
                   gridTemplateColumns: `repeat(${totalColumnUnits}, minmax(0, 1fr))`,
                 }}
               >
-                {sheet.sections.map((section) => (
+                {pageSections.map((section) => (
                   <ScrollSectionColumn
                     key={section.id}
                     section={section}
@@ -490,8 +599,8 @@ export function ScrollTheme({ sheet }: ScrollThemeProps) {
                 ))}
               </div>
 
-              {sheet.statsPlacement === 'right' && sheet.stats.length > 0 && (
-                <div className="w-[220px] shrink-0 pl-5 border-l border-[#9e9381]/45 self-stretch">
+              {sheet.statsPlacement === 'right' && showStatsHere && (
+                <div className="w-[220px] shrink-0 pl-5 border-l border-[#9e9381]/45 self-stretch book-scroll-side-stats">
                   <StatsBlock
                     title={sheet.statsTitle}
                     stats={sheet.stats}
@@ -505,7 +614,7 @@ export function ScrollTheme({ sheet }: ScrollThemeProps) {
             </div>
 
             {/* Bloc Statistiques centré en bas (mode par défaut Parchemin) */}
-            {sheet.statsPlacement === 'bottom' && sheet.stats.length > 0 && (
+            {sheet.statsPlacement === 'bottom' && showStatsHere && (
               <div className="relative z-10 mt-10 pt-3 flex justify-center">
                 <StatsBlock
                   title={sheet.statsTitle}
@@ -516,6 +625,14 @@ export function ScrollTheme({ sheet }: ScrollThemeProps) {
                   orphanAlign={sheet.statsOrphanAlign}
                 />
               </div>
+            )}
+
+            {showPageFooter && (
+              <footer className="relative z-10 pt-4 text-right font-display text-[11px] font-semibold tracking-[0.12em] text-[#5e4d37]/80">
+                {pageTitle
+                  ? `${pageTitle} · ${clampedPageIdx + 1}`
+                  : `Page ${clampedPageIdx + 1}`}
+              </footer>
             )}
           </div>
 

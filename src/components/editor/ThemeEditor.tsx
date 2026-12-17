@@ -9,6 +9,10 @@ import {
   Upload,
 } from 'lucide-react';
 import { useActiveSheet, useSheetStore } from '../../store/useSheetStore';
+import {
+  distributeSheetByPages,
+  getPageLabel,
+} from '../../themes/layoutHelpers';
 import { THEME_REGISTRY, getThemeDefinition } from '../../themes/registry';
 import {
   DEFAULT_CUSTOM_THEME_CONFIG,
@@ -81,7 +85,11 @@ const PADDING_FIELDS: readonly { key: keyof PaddingConfig; label: string }[] = [
   { key: 'right', label: 'Droite' },
 ];
 
-export function ThemeEditor() {
+export interface ThemeEditorProps {
+  onFocusPage?: (pageIndex: number) => void;
+}
+
+export function ThemeEditor({ onFocusPage }: ThemeEditorProps = {}) {
   const sheet = useActiveSheet();
   const updateSheetMeta = useSheetStore((state) => state.updateSheetMeta);
   const setTheme = useSheetStore((state) => state.setTheme);
@@ -100,6 +108,7 @@ export function ThemeEditor() {
     (state) => state.setStatsOrphanAlign
   );
   const setStatsPlacement = useSheetStore((state) => state.setStatsPlacement);
+  const setStatsPageIndex = useSheetStore((state) => state.setStatsPageIndex);
   const setCustomBackgroundUrl = useSheetStore(
     (state) => state.setCustomBackgroundUrl
   );
@@ -113,6 +122,7 @@ export function ThemeEditor() {
   const [bgError, setBgError] = useState<string | null>(null);
 
   const activeThemeDef = getThemeDefinition(sheet);
+  const distributed = distributeSheetByPages(sheet);
   const activeAccent = sheet.runeAccent ?? 'violet';
   const customConfig = sheet.customThemeConfig ?? DEFAULT_CUSTOM_THEME_CONFIG;
   const overlayOpacity = customConfig.overlayOpacity ?? 20;
@@ -411,26 +421,70 @@ export function ThemeEditor() {
         </div>
 
         {/* Placement du bloc Statistiques */}
-        <div className="space-y-1.5">
-          <span className="block text-[11px] font-medium text-slate-400">
-            Position du bloc Statistiques
-          </span>
-          <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-800 bg-slate-950/90 p-0.5">
-            {STATS_PLACEMENT_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setStatsPlacement(option.value)}
-                className={[
-                  'rounded py-1.5 text-xs transition-colors',
-                  sheet.statsPlacement === option.value
-                    ? 'bg-slate-800 text-amber-200 font-medium shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200',
-                ].join(' ')}
-              >
-                {option.label}
-              </button>
-            ))}
+        <div className="space-y-2">
+          <div className="space-y-1.5">
+            <span className="block text-[11px] font-medium text-slate-400">
+              Position du bloc Statistiques
+            </span>
+            <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-800 bg-slate-950/90 p-0.5">
+              {STATS_PLACEMENT_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setStatsPlacement(option.value)}
+                  className={[
+                    'rounded py-1.5 text-xs transition-colors',
+                    sheet.statsPlacement === option.value
+                      ? 'bg-slate-800 text-amber-200 font-medium shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200',
+                  ].join(' ')}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="theme-stats-page-select"
+              className="text-[11px] font-medium text-slate-400"
+            >
+              Page des Statistiques
+            </label>
+            <select
+              id="theme-stats-page-select"
+              data-stats-page-select="true"
+              value={
+                distributed.isDoublePage && sheet.statsPlacement === 'bottom'
+                  ? String(Math.floor(distributed.statsPageIndex / 2) * 2)
+                  : String(distributed.statsPageIndex)
+              }
+              onChange={(e) => {
+                const idx = Number.parseInt(e.target.value, 10);
+                if (Number.isFinite(idx)) {
+                  setStatsPageIndex(idx);
+                  onFocusPage?.(idx);
+                }
+              }}
+              className="rounded border border-slate-800 bg-slate-950/90 px-2 py-1 text-[11px] text-amber-200 focus:border-amber-500/70 focus:outline-none max-w-[190px]"
+            >
+              {distributed.isDoublePage && sheet.statsPlacement === 'bottom'
+                ? Array.from({ length: distributed.spreadCount }, (_, sIdx) => {
+                    const p1 = sIdx * 2 + 1;
+                    const p2 = Math.min(p1 + 1, distributed.pages.length);
+                    return (
+                      <option key={sIdx} value={String(sIdx * 2)}>
+                        {p1 === p2 ? `Page ${p1}` : `Pages ${p1}–${p2}`}
+                      </option>
+                    );
+                  })
+                : distributed.pages.map((page, pageIdx) => (
+                    <option key={page.id} value={String(pageIdx)}>
+                      {getPageLabel(pageIdx, page, distributed.isDoublePage)}
+                    </option>
+                  ))}
+            </select>
           </div>
         </div>
       </section>

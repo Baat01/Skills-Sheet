@@ -17,14 +17,18 @@ import {
   X,
 } from 'lucide-react';
 import { useActiveSheet, useSheetStore } from '../../store/useSheetStore';
+import {
+  distributeSheetByPages,
+  getPageLabel,
+} from '../../themes/layoutHelpers';
 import type {
-  ColumnTarget,
   ColumnsCount,
   SectionOrphanAlign,
 } from '../../types/sheet';
 import type { LocalCapabilities } from '../../utils/localDiskSync';
 import { FontScaleControl } from './FontScaleControl';
 import { IconUploader } from './IconUploader';
+import { PagesManager } from './PagesManager';
 
 export interface SkillFocusRequest {
   sectionId: string;
@@ -35,17 +39,9 @@ export interface SkillFocusRequest {
 export interface SectionsEditorProps {
   localCapabilities?: LocalCapabilities;
   focusRequest?: SkillFocusRequest | null;
+  activePageIndex: number;
+  onFocusPage: (pageIndex: number) => void;
 }
-
-const COLUMN_TARGET_OPTIONS: readonly {
-  value: ColumnTarget;
-  label: string;
-  shortLabel: string;
-}[] = [
-  { value: 'left', label: 'Gauche', shortLabel: 'G' },
-  { value: 'right', label: 'Droite', shortLabel: 'D' },
-  { value: 'auto', label: 'Auto', shortLabel: 'Auto' },
-];
 
 const COLUMNS_COUNT_OPTIONS: readonly ColumnsCount[] = [1, 2, 3];
 
@@ -61,12 +57,15 @@ const SECTION_ORPHAN_ALIGN_OPTIONS: readonly {
 export function SectionsEditor({
   localCapabilities,
   focusRequest,
+  activePageIndex,
+  onFocusPage,
 }: SectionsEditorProps) {
   const sheet = useActiveSheet();
   const savedSkills = useSheetStore((state) => state.savedSkills);
 
   const addSection = useSheetStore((state) => state.addSection);
   const updateSection = useSheetStore((state) => state.updateSection);
+  const moveSectionToPage = useSheetStore((state) => state.moveSectionToPage);
   const setSectionOrphanAlign = useSheetStore(
     (state) => state.setSectionOrphanAlign
   );
@@ -183,11 +182,20 @@ export function SectionsEditor({
     });
   }, [savedSkills, libraryQuery]);
 
+  const distributed = useMemo(() => distributeSheetByPages(sheet), [sheet]);
+
   const toggleSection = (sectionId: string) => {
+    const nextOpen = !openSections[sectionId];
     setOpenSections((prev) => ({
       ...prev,
-      [sectionId]: !prev[sectionId],
+      [sectionId]: nextOpen,
     }));
+    if (nextOpen) {
+      const targetPage = distributed.sectionPageMap.get(sectionId);
+      if (targetPage !== undefined) {
+        onFocusPage(targetPage);
+      }
+    }
   };
 
   const allOpen =
@@ -207,9 +215,18 @@ export function SectionsEditor({
   };
 
   const handleAddSection = () => {
+    const clampedPage = Math.max(
+      0,
+      Math.min(activePageIndex, distributed.pages.length - 1)
+    );
     const newId = addSection({
       title: 'Nouvelle section :',
-      columnTarget: 'auto',
+      columnTarget: distributed.isDoublePage
+        ? clampedPage % 2 === 0
+          ? 'left'
+          : 'right'
+        : 'auto',
+      pageIndex: clampedPage,
       columnsCount: 2,
     });
     setOpenSections((prev) => ({ ...prev, [newId]: true }));
@@ -240,6 +257,12 @@ export function SectionsEditor({
 
   return (
     <div className="space-y-3">
+      {/* Gestionnaire multi-pages */}
+      <PagesManager
+        activePageIndex={activePageIndex}
+        onSelectPage={onFocusPage}
+      />
+
       {/* En-tête récapitulatif + déplier/replier tout */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -291,10 +314,16 @@ export function SectionsEditor({
           {sheet.sections.map((section, sectionIndex) => {
             const isOpen = Boolean(openSections[section.id]);
             const isLibraryOpen = libraryPickerSectionId === section.id;
+            const resolvedPageIdx =
+              distributed.sectionPageMap.get(section.id) ?? 0;
             const targetShort =
-              COLUMN_TARGET_OPTIONS.find(
-                (opt) => opt.value === section.columnTarget
-              )?.shortLabel ?? 'Auto';
+              section.pageIndex === undefined &&
+              section.columnTarget === 'auto' &&
+              distributed.isDoublePage
+                ? 'Auto'
+                : distributed.isDoublePage
+                  ? `P${resolvedPageIdx + 1}(${resolvedPageIdx % 2 === 0 ? 'G' : 'D'})`
+                  : `P${resolvedPageIdx + 1}`;
 
             return (
               <div
@@ -394,30 +423,53 @@ export function SectionsEditor({
 
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <span className="block text-[10px] font-medium text-slate-500 mb-1">
-                            Page (Grimoire)
-                          </span>
-                          <div className="grid grid-cols-3 gap-0.5 rounded border border-slate-800 bg-slate-950/90 p-0.5">
-                            {COLUMN_TARGET_OPTIONS.map((option) => (
-                              <button
-                                key={option.value}
-                                type="button"
-                                onClick={() =>
-                                  updateSection(section.id, {
-                                    columnTarget: option.value,
-                                  })
+                          <label
+                            htmlFor={`section-page-${section.id}`}
+                            className="block text-[10px] font-medium text-slate-500 mb-1"
+                          >
+                            Page cible
+                          </label>
+                          <select
+                            id={`section-page-${section.id}`}
+                            data-section-page-select={section.id}
+                            value={
+                              section.pageIndex !== undefined
+                                ? String(section.pageIndex)
+                                : distributed.isDoublePage &&
+                                    section.columnTarget === 'auto'
+                                  ? 'auto'
+                                  : String(resolvedPageIdx)
+                            }
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (raw === 'auto') {
+                                moveSectionToPage(section.id, undefined);
+                                onFocusPage(0);
+                              } else {
+                                const nextPageIdx = Number.parseInt(raw, 10);
+                                if (Number.isFinite(nextPageIdx)) {
+                                  moveSectionToPage(section.id, nextPageIdx);
+                                  onFocusPage(nextPageIdx);
                                 }
-                                className={[
-                                  'rounded py-1 text-[11px] transition-colors',
-                                  section.columnTarget === option.value
-                                    ? 'bg-slate-800 text-amber-200 font-medium'
-                                    : 'text-slate-400 hover:text-slate-200',
-                                ].join(' ')}
-                              >
-                                {option.label}
-                              </button>
+                              }
+                            }}
+                            aria-label={`Page cible de ${section.title}`}
+                            className="w-full rounded border border-slate-800 bg-slate-950/90 px-2 py-1 text-[11px] text-amber-200 focus:border-amber-500/70 focus:outline-none"
+                          >
+                            {distributed.isDoublePage && (
+                              <option value="auto">Auto (P1–P2)</option>
+                            )}
+                            {distributed.pages.map((page, pageIdx) => (
+                              <option key={page.id} value={String(pageIdx)}>
+                                {getPageLabel(
+                                  pageIdx,
+                                  page,
+                                  distributed.isDoublePage,
+                                  false
+                                )}
+                              </option>
                             ))}
-                          </div>
+                          </select>
                         </div>
 
                         <div>
