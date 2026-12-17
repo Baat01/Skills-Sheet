@@ -7,6 +7,8 @@ const config: Config = {
       fontFamily: {
         display: ['Cinzel', 'Georgia', 'serif'],
         cinzel: ['Cinzel', 'Georgia', 'serif'],
+        system: ["'Chakra Petch'", "'Rajdhani'", 'Inter', 'system-ui', 'sans-serif'],
+        hud: ["'Rajdhani'", "'Chakra Petch'", 'Inter', 'system-ui', 'sans-serif'],
         sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
         inter: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
       },

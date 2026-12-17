@@ -76,8 +76,16 @@ export function getSkillFlexItemStyle(
     };
   }
 
+  if (columnsCount === 3) {
+    return {
+      width: 'calc((100% - 2 * var(--grid-gap)) / 3)',
+      flexGrow: 0,
+      flexShrink: 0,
+    };
+  }
+
   return {
-    width: 'calc((100% - 2 * var(--grid-gap)) / 3)',
+    width: 'calc((100% - 3 * var(--grid-gap)) / 4)',
     flexGrow: 0,
     flexShrink: 0,
   };

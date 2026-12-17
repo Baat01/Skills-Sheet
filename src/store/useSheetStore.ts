@@ -10,6 +10,7 @@ import {
 import {
   DEFAULT_CUSTOM_THEME_CONFIG,
   clampFontScale,
+  resolveSkillCompact,
   type BackgroundFitMode,
   type CharacterSheet,
   type ColumnTarget,
@@ -35,11 +36,17 @@ import {
   type StatItem,
   type StatPatch,
   type StatsPlacement,
+  type ThemeVersion,
 } from '../types/sheet';
 
 const STORAGE_KEY = 'jdr-skill-sheet-builder-v1';
 
-const VALID_THEMES: readonly SheetTheme[] = ['grimoire', 'scroll', 'custom'];
+const VALID_THEMES: readonly SheetTheme[] = [
+  'grimoire',
+  'scroll',
+  'system',
+  'custom',
+];
 const VALID_DENSITIES: readonly LayoutDensity[] = [
   'comfortable',
   'compact',
@@ -51,8 +58,9 @@ const VALID_STATS_PLACEMENTS: readonly StatsPlacement[] = [
   'bottom',
 ];
 const VALID_COLUMN_TARGETS: readonly ColumnTarget[] = ['left', 'right', 'auto'];
-const VALID_COLUMNS_COUNTS: readonly ColumnsCount[] = [1, 2, 3];
+const VALID_COLUMNS_COUNTS: readonly ColumnsCount[] = [1, 2, 3, 4];
 const VALID_RUNE_ACCENTS: readonly RuneAccent[] = [
+  'cyan',
   'violet',
   'gold',
   'crimson',
@@ -64,6 +72,7 @@ const VALID_FIT_MODES: readonly BackgroundFitMode[] = [
   'contain',
 ];
 const VALID_VEIL_TONES: readonly ContrastVeilTone[] = ['light', 'dark'];
+const VALID_THEME_VERSIONS: readonly ThemeVersion[] = ['v1', 'v2'];
 const VALID_ORPHAN_ALIGNS: readonly OrphanAlign[] = ['center', 'left'];
 const VALID_SECTION_ORPHAN_ALIGNS: readonly SectionOrphanAlign[] = [
   'inherit',
@@ -238,7 +247,7 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
     return {
       ok: false,
       error:
-        'Champ invalide : "theme" doit être "grimoire", "scroll" ou "custom".',
+        'Champ invalide : "theme" doit être "grimoire", "scroll", "system" ou "custom".',
     };
   }
 
@@ -340,10 +349,17 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
             ? rawSkill.id
             : generateId('skill'),
         name: rawSkill.name,
+        ...(typeof rawSkill.shortDescription === 'string' &&
+        rawSkill.shortDescription.trim().length > 0
+          ? { shortDescription: rawSkill.shortDescription }
+          : {}),
         description: rawSkill.description,
         iconDataUrl: rawSkill.iconDataUrl,
         ...(typeof rawSkill.isFeatured === 'boolean'
           ? { isFeatured: rawSkill.isFeatured }
+          : {}),
+        ...(typeof rawSkill.isCompact === 'boolean'
+          ? { isCompact: rawSkill.isCompact }
           : {}),
         ...(typeof rawSkill.fontScale === 'number' &&
         Number.isFinite(rawSkill.fontScale)
@@ -431,6 +447,12 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
     parsed.statsPageIndex >= 0
       ? { statsPageIndex: parsed.statsPageIndex }
       : {}),
+    ...(typeof parsed.compactSkillMode === 'boolean'
+      ? { compactSkillMode: parsed.compactSkillMode }
+      : {}),
+    ...(typeof parsed.showShortDescription === 'boolean'
+      ? { showShortDescription: parsed.showShortDescription }
+      : {}),
     ...(typeof parsed.customBackgroundUrl === 'string'
       ? { customBackgroundUrl: parsed.customBackgroundUrl }
       : {}),
@@ -438,6 +460,9 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
       ? { characterName: parsed.characterName }
       : {}),
     ...(typeof parsed.themeId === 'string' ? { themeId: parsed.themeId } : {}),
+    ...(isOneOf(parsed.themeVersion, VALID_THEME_VERSIONS)
+      ? { themeVersion: parsed.themeVersion }
+      : {}),
     ...(isOneOf(parsed.runeAccent, VALID_RUNE_ACCENTS)
       ? { runeAccent: parsed.runeAccent }
       : {}),
@@ -570,6 +595,15 @@ export interface SheetStoreActions {
   updateSheetMeta: (patch: SheetMetaPatch) => void;
   setSheetTitle: (sheetTitle: string) => void;
   setTheme: (theme: SheetTheme, themeId?: string) => void;
+  setThemeVersion: (version: ThemeVersion) => void;
+  setCompactSkillMode: (enabled: boolean) => void;
+  setAllSkillsCompact: (enabled: boolean) => void;
+  toggleSkillCompact: (
+    sectionId: string,
+    skillId: string,
+    value?: boolean
+  ) => void;
+  setShowShortDescription: (show: boolean) => void;
   setLayoutDensity: (density: LayoutDensity) => void;
   setStatsPlacement: (placement: StatsPlacement) => void;
   setStatsTitle: (statsTitle: string) => void;
@@ -924,11 +958,72 @@ export const useSheetStore = create<SheetStore>()(
           themeId ??
           (theme === 'scroll'
             ? 'procedural-scroll'
-            : theme === 'custom'
-              ? 'asset-custom'
-              : 'procedural-grimoire');
+            : theme === 'system'
+              ? 'procedural-system'
+              : theme === 'custom'
+                ? 'asset-custom'
+                : 'procedural-grimoire');
 
-        get().updateSheetMeta({ theme, themeId: resolvedThemeId });
+        const active = selectActiveSheet(get());
+        const shouldSetCyanDefault =
+          theme === 'system' && active.theme !== 'system';
+
+        get().updateSheetMeta({
+          theme,
+          themeId: resolvedThemeId,
+          ...(shouldSetCyanDefault ? { runeAccent: 'cyan' } : {}),
+        });
+      },
+
+      setThemeVersion: (themeVersion) => {
+        get().updateSheetMeta({ themeVersion });
+      },
+
+      setCompactSkillMode: (compactSkillMode) => {
+        get().setAllSkillsCompact(compactSkillMode);
+      },
+
+      setAllSkillsCompact: (enabled) => {
+        set((state) =>
+          mapActiveSheet(state, (sheet) => ({
+            ...sheet,
+            compactSkillMode: enabled,
+            sections: sheet.sections.map((section) => ({
+              ...section,
+              skills: section.skills.map((skill) => ({
+                ...skill,
+                isCompact: enabled,
+              })),
+            })),
+          }))
+        );
+      },
+
+      toggleSkillCompact: (sectionId, skillId, value) => {
+        set((state) =>
+          mapActiveSheet(state, (sheet) => ({
+            ...sheet,
+            sections: sheet.sections.map((section) =>
+              section.id === sectionId
+                ? {
+                    ...section,
+                    skills: section.skills.map((skill) => {
+                      if (skill.id !== skillId) return skill;
+                      const current = resolveSkillCompact(skill, sheet);
+                      return {
+                        ...skill,
+                        isCompact: value !== undefined ? value : !current,
+                      };
+                    }),
+                  }
+                : section
+            ),
+          }))
+        );
+      },
+
+      setShowShortDescription: (showShortDescription) => {
+        get().updateSheetMeta({ showShortDescription });
       },
 
       setLayoutDensity: (layoutDensity) => {
@@ -1450,8 +1545,13 @@ export const useSheetStore = create<SheetStore>()(
         const newSkill: Skill = {
           id: newId,
           name: skillInput?.name ?? 'Nouvelle compétence',
+          ...(skillInput?.shortDescription !== undefined
+            ? { shortDescription: skillInput.shortDescription }
+            : {}),
           description: skillInput?.description ?? 'Description de la compétence.',
           iconDataUrl: skillInput?.iconDataUrl ?? null,
+          isCompact:
+            skillInput?.isCompact ?? Boolean(activeSheet.compactSkillMode),
           ...(skillInput?.isFeatured !== undefined
             ? { isFeatured: skillInput.isFeatured }
             : {}),

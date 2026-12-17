@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { CanvasInteractionProvider } from '../components/canvas/CanvasInteractionContext';
 import { ThemeRenderer } from '../components/canvas/ThemeRenderer';
 import { distributeSheetByPages, getPageLabel } from '../themes/layoutHelpers';
-import type { CharacterSheet } from '../types/sheet';
+import { getThemeDefinition } from '../themes/registry';
+import { getSystemPalette, type SystemPalette } from '../themes/systemPalettes';
+import { resolveSkillCompact, type CharacterSheet } from '../types/sheet';
 import { buildSheetFileSlug } from './sheetSerializer';
 
 export interface ExportInteractiveBookResult {
@@ -176,7 +178,7 @@ const STANDALONE_READER_CSS = `
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    background: radial-gradient(ellipse at 50% 0%, #111524 0%, #070609 65%, #030305 100%);
+    background: #070609;
   }
 
   .book-reader-topbar {
@@ -359,6 +361,45 @@ const STANDALONE_READER_CSS = `
     z-index: 45;
   }
 
+  .book-hud-restore {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 60;
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    border: 1px solid rgba(71, 85, 105, 0.75);
+    background: rgba(8, 10, 16, 0.78);
+    color: #e2e8f0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0.25;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+    transition: opacity 150ms;
+  }
+
+  .book-hud-restore:hover,
+  .book-hud-restore:focus-visible {
+    opacity: 1;
+  }
+
+  body.is-hud-hidden .book-reader-topbar,
+  body.is-hud-hidden .book-navbar,
+  body.is-hud-hidden .book-side-arrow {
+    display: none !important;
+  }
+
+  body.is-hud-hidden .book-hud-restore {
+    display: inline-flex !important;
+  }
+
+  body.is-hud-hidden .book-stage {
+    padding-bottom: 24px;
+  }
+
   @media (max-width: 899px) {
     .book-desktop-only {
       display: none !important;
@@ -380,7 +421,8 @@ const STANDALONE_READER_CSS = `
     }
 
     .book-spread-root,
-    .book-scroll-root {
+    .book-scroll-root,
+    .book-system-root {
       width: 100% !important;
       max-width: 540px !important;
       margin: 0 auto !important;
@@ -398,7 +440,7 @@ const STANDALONE_READER_CSS = `
     }
 
     .book-page-edges {
-      padding: 3px !important;
+      padding: 0 3px !important;
     }
 
     .book-spread-row {
@@ -505,15 +547,129 @@ const STANDALONE_READER_CSS = `
       white-space: normal !important;
     }
   }
+
+  /* ─── Pop-up détail compétence (Mode Compact au compte-gouttes) ─── */
+  [data-skill-id][data-skill-compact="true"] {
+    cursor: pointer;
+    transition: filter 150ms;
+  }
+
+  [data-skill-id][data-skill-compact="true"]:hover {
+    filter: brightness(1.08);
+  }
+
+  .book-skill-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(0, 0, 0, 0.82);
+    padding: 16px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .book-skill-modal-backdrop.is-open {
+    display: flex;
+  }
+
+  .book-skill-modal-shell {
+    width: 100%;
+    max-width: 560px;
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  .book-skill-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 16px;
+    flex-shrink: 0;
+  }
+
+  .book-skill-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px;
+  }
+
+  .book-skill-modal-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+
+  .book-skill-modal-icon {
+    width: 88px;
+    height: 88px;
+    border-radius: 5px;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .book-skill-modal-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .book-skill-modal-close {
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.45);
+    color: inherit;
+  }
+
+  .book-skill-modal-desc {
+    border-radius: 6px;
+    padding: 14px;
+    font-size: 14px;
+    line-height: 1.55;
+    white-space: pre-line;
+    word-break: break-word;
+  }
 `;
+
+interface EmbeddedSkillMeta {
+  name: string;
+  shortDescription: string;
+  description: string;
+  isFeatured: boolean;
+  isCompact: boolean;
+  sectionTitle: string;
+}
 
 function buildReaderScript(meta: {
   pageCount: number;
   spreadCount: number;
   isDoublePage: boolean;
+  isVerticalSystem: boolean;
   statsPageIndex: number;
   pageLabelsDesktop: string[];
   pageLabelsMobile: string[];
+  hasAnyCompact: boolean;
+  themeKind: string;
+  systemPalette: SystemPalette;
+  skills: Record<string, EmbeddedSkillMeta>;
 }): string {
   return `(function(){
   var META = ${escapeJsonForScript(meta)};
@@ -532,16 +688,120 @@ function buildReaderScript(meta: {
   var zoomInBtn = document.getElementById('book-zoom-in');
   var zoomOutBtn = document.getElementById('book-zoom-out');
   var fsBtn = document.getElementById('book-fs-btn');
+  var hideHudBtn = document.getElementById('book-hide-hud');
+  var restoreHudBtn = document.getElementById('book-restore-hud');
 
   var activePageIndex = 0;
   var fitToScreen = true;
   var manualZoom = 1;
-  var lastWheelTime = 0;
-  var touchStart = null;
+  var isHudHidden = false;
   var flipTimer = null;
 
   function isMobile() {
     return window.innerWidth < 900;
+  }
+
+  function syncSystemFrameSvgs() {
+    var activeSpread = document.querySelector('.book-spread-item.is-active');
+    if (!activeSpread) return;
+    var svgs = activeSpread.querySelectorAll('[data-system-frame-svg="true"]');
+    for (var i = 0; i < svgs.length; i++) {
+      var svg = svgs[i];
+      var box = svg.parentElement;
+      if (!box) continue;
+      var W = Math.max(180, Math.round(box.offsetWidth || 0));
+      var H = Math.max(180, Math.round(box.offsetHeight || 0));
+      if (!W || !H) continue;
+      var mobile = isMobile();
+      var pad = mobile ? 8 : parseFloat(svg.getAttribute('data-pad') || '12');
+      var c1 = mobile ? 18 : parseFloat(svg.getAttribute('data-c1') || '26');
+      var gap = mobile ? 7 : parseFloat(svg.getAttribute('data-gap') || '9');
+
+      svg.setAttribute('width', String(W));
+      svg.setAttribute('height', String(H));
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+
+      var x1 = pad, y1 = pad, x2 = W - pad, y2 = H - pad;
+      var inX1 = x1 + gap, inY1 = y1 + gap, inX2 = x2 - gap, inY2 = y2 - gap;
+      var inCut = Math.max(4, c1 + gap * (Math.SQRT2 - 1) - gap);
+
+      function oct(ax1, ay1, ax2, ay2, cut) {
+        return [
+          (ax1 + cut).toFixed(2) + ',' + ay1.toFixed(2),
+          (ax2 - cut).toFixed(2) + ',' + ay1.toFixed(2),
+          ax2.toFixed(2) + ',' + (ay1 + cut).toFixed(2),
+          ax2.toFixed(2) + ',' + (ay2 - cut).toFixed(2),
+          (ax2 - cut).toFixed(2) + ',' + ay2.toFixed(2),
+          (ax1 + cut).toFixed(2) + ',' + ay2.toFixed(2),
+          ax1.toFixed(2) + ',' + (ay2 - cut).toFixed(2),
+          ax1.toFixed(2) + ',' + (ay1 + cut).toFixed(2),
+        ].join(' ');
+      }
+
+      var outerPts = oct(x1, y1, x2, y2, c1);
+      var innerPts = oct(inX1, inY1, inX2, inY2, inCut);
+      var bandEl = svg.querySelector('[data-sys-band]');
+      var panelEl = svg.querySelector('[data-sys-panel]');
+      var gridEl = svg.querySelector('[data-sys-grid]');
+      var sheenEl = svg.querySelector('[data-sys-sheen]');
+      var glow1El = svg.querySelector('[data-sys-glow1]');
+      var glow2El = svg.querySelector('[data-sys-glow2]');
+      var outerEl = svg.querySelector('[data-sys-outer]');
+      var innerEl = svg.querySelector('[data-sys-inner]');
+      if (bandEl) bandEl.setAttribute('points', outerPts);
+      if (glow1El) glow1El.setAttribute('points', outerPts);
+      if (glow2El) glow2El.setAttribute('points', outerPts);
+      if (outerEl) outerEl.setAttribute('points', outerPts);
+      if (panelEl) panelEl.setAttribute('points', innerPts);
+      if (gridEl) gridEl.setAttribute('points', innerPts);
+      if (sheenEl) sheenEl.setAttribute('points', innerPts);
+      if (innerEl) innerEl.setAttribute('points', innerPts);
+
+      var ornaments = svg.querySelector('[data-sys-ornaments]');
+      if (ornaments) {
+        var fillColor = META.systemPalette ? META.systemPalette.bright : '#bae6fd';
+        var accentColor = META.systemPalette ? META.systemPalette.primary : '#38bdf8';
+        var m = c1 / 2 + gap / (2 * Math.SQRT2);
+        var r = mobile ? 2.1 : 2.6;
+        function diamond(cx, cy) {
+          return '<path d="M ' + cx.toFixed(2) + ' ' + (cy - r).toFixed(2) +
+            ' L ' + (cx + r).toFixed(2) + ' ' + cy.toFixed(2) +
+            ' L ' + cx.toFixed(2) + ' ' + (cy + r).toFixed(2) +
+            ' L ' + (cx - r).toFixed(2) + ' ' + cy.toFixed(2) +
+            ' Z" fill="' + fillColor + '" fill-opacity="0.78" />';
+        }
+        var html = diamond(x1 + m, y1 + m) + diamond(x2 - m, y1 + m) + diamond(x2 - m, y2 - m) + diamond(x1 + m, y2 - m);
+        var mp = [
+          [x1 + 4, y1 + 4, 2.2, 0.42],
+          [x2 - 6.2, y1 + 4, 2.2, 0.42],
+          [x2 - 6.2, y2 - 6.2, 2.2, 0.36],
+          [x1 + 4, y2 - 6.2, 2.2, 0.36]
+        ];
+        for (var p = 0; p < mp.length; p++) {
+          html += '<rect x="' + mp[p][0].toFixed(2) + '" y="' + mp[p][1].toFixed(2) + '" width="' + mp[p][2] + '" height="' + mp[p][2] + '" fill="' + accentColor + '" fill-opacity="' + mp[p][3] + '" />';
+        }
+        var topLim = pad + c1 + gap * (Math.SQRT2 - 1) + 30;
+        var botLim = H - pad - c1 - gap * (Math.SQRT2 - 1) - 30;
+        if (botLim > topLim + 40) {
+          var lx = (pad + gap * 0.5 - 0.75).toFixed(2);
+          var rx = (W - pad - gap * 0.5 - 0.75).toFixed(2);
+          var midY = H / 2;
+          var ys = [midY];
+          for (var off = 120; midY - off >= topLim || midY + off <= botLim; off += 120) {
+            if (midY - off >= topLim) ys.push(midY - off);
+            if (midY + off <= botLim) ys.push(midY + off);
+          }
+          for (var k = 0; k < ys.length; k++) {
+            var yc = ys[k];
+            html += '<rect x="' + lx + '" y="' + (yc - 14).toFixed(2) + '" width="1.5" height="10" fill="' + fillColor + '" fill-opacity="0.42" />';
+            html += '<rect x="' + lx + '" y="' + (yc + 6).toFixed(2) + '" width="1.5" height="10" fill="' + fillColor + '" fill-opacity="0.42" />';
+            html += '<rect x="' + rx + '" y="' + (yc - 14).toFixed(2) + '" width="1.5" height="10" fill="' + fillColor + '" fill-opacity="0.42" />';
+            html += '<rect x="' + rx + '" y="' + (yc + 6).toFixed(2) + '" width="1.5" height="10" fill="' + fillColor + '" fill-opacity="0.42" />';
+          }
+        }
+        ornaments.innerHTML = html;
+      }
+    }
   }
 
   function getTotalViews() {
@@ -626,6 +886,9 @@ function buildReaderScript(meta: {
     var natH = activeSpreadEl.offsetHeight || 920;
     if (!fitToScreen) return manualZoom;
     var padW = Math.max(200, stage.clientWidth - 48);
+    if (META.isVerticalSystem) {
+      return Math.max(0.45, Math.min(padW / natW, 1.05));
+    }
     var padH = Math.max(200, stage.clientHeight - 92);
     return Math.max(0.28, Math.min(padW / natW, padH / natH, 1.25));
   }
@@ -722,9 +985,10 @@ function buildReaderScript(meta: {
     if (prevBarBtn) prevBarBtn.disabled = !canPrev;
     if (nextBarBtn) nextBarBtn.disabled = !canNext;
     var navbar = document.getElementById('book-navbar');
-    if (navbar) navbar.style.display = hasMulti ? 'flex' : 'none';
+    if (navbar) navbar.style.display = (hasMulti && !isHudHidden) ? 'flex' : 'none';
 
     renderPills(totalViews, currentView);
+    syncSystemFrameSvgs();
     applyScale();
 
     if (typeof animateFromSpread === 'number' && animateFromSpread !== targetSpread) {
@@ -765,6 +1029,15 @@ function buildReaderScript(meta: {
     fitToScreen = false; manualZoom = Math.max(0.4, Math.round((s - 0.1) * 100) / 100); applyScale();
   });
 
+  function setHudHidden(next) {
+    isHudHidden = Boolean(next);
+    document.body.classList.toggle('is-hud-hidden', isHudHidden);
+    syncDom();
+  }
+
+  if (hideHudBtn) hideHudBtn.addEventListener('click', function(){ setHudHidden(true); });
+  if (restoreHudBtn) restoreHudBtn.addEventListener('click', function(){ setHudHidden(false); });
+
   if (fsBtn) {
     if (!document.fullscreenEnabled) {
       fsBtn.style.display = 'none';
@@ -779,54 +1052,200 @@ function buildReaderScript(meta: {
     }
   }
 
+  var modal = document.getElementById('book-skill-modal');
+  var modalShell = document.getElementById('book-skill-modal-shell');
+  var modalClose = document.getElementById('book-skill-modal-close');
+  var modalHeadTitle = document.getElementById('book-skill-modal-head-title');
+  var modalSectionBadge = document.getElementById('book-skill-modal-section');
+  var modalFeaturedBadge = document.getElementById('book-skill-modal-featured');
+  var modalTitle = document.getElementById('book-skill-modal-title');
+  var modalShort = document.getElementById('book-skill-modal-short');
+  var modalDesc = document.getElementById('book-skill-modal-desc');
+  var modalIconBox = document.getElementById('book-skill-modal-icon');
+
+  function closeSkillModal() {
+    if (modal) modal.classList.remove('is-open');
+  }
+
+  function openSkillModal(skillId, articleEl) {
+    if (!modal || !META.skills) return;
+    var info = META.skills[skillId];
+    if (!info) return;
+
+    var sys = META.systemPalette;
+    var isSys = META.themeKind === 'procedural-system';
+    var isScroll = META.themeKind === 'procedural-scroll';
+
+    if (modalShell) {
+      if (isSys && sys) {
+        modalShell.style.background = sys.panelBg;
+        modalShell.style.border = '2px solid ' + sys.borderOuter;
+        modalShell.style.boxShadow = '0 0 32px ' + sys.glowStrong + ', 0 24px 54px rgba(0,0,0,0.9)';
+        modalShell.style.borderRadius = '6px';
+        modalShell.style.color = sys.softText;
+      } else if (isScroll) {
+        modalShell.style.background = 'linear-gradient(180deg, #edeae2 0%, #dfd9cb 100%)';
+        modalShell.style.border = '2px solid #967223';
+        modalShell.style.boxShadow = '0 24px 60px rgba(0,0,0,0.85)';
+        modalShell.style.borderRadius = '8px';
+        modalShell.style.color = '#1d150f';
+      } else {
+        modalShell.style.background = 'linear-gradient(180deg, #e7dac0 0%, #d5c09b 100%)';
+        modalShell.style.border = '2px solid rgba(168, 85, 247, 0.55)';
+        modalShell.style.boxShadow = '0 24px 60px rgba(0,0,0,0.88)';
+        modalShell.style.borderRadius = '8px';
+        modalShell.style.color = '#1d150f';
+      }
+    }
+
+    var headEl = modalHeadTitle && modalHeadTitle.parentElement;
+    if (headEl) {
+      if (isSys && sys) {
+        headEl.style.background = 'rgba(8, 22, 42, 0.75)';
+        headEl.style.borderBottom = '1px solid ' + sys.borderInner;
+        headEl.style.color = sys.bright;
+      } else if (isScroll) {
+        headEl.style.background = 'linear-gradient(180deg, #c79c30 0%, #e7cb65 50%, #b38922 100%)';
+        headEl.style.borderBottom = '1px solid #755613';
+        headEl.style.color = '#2b1f09';
+      } else {
+        headEl.style.background = 'linear-gradient(180deg, #272225 0%, #171416 100%)';
+        headEl.style.borderBottom = '1.5px solid rgba(168, 85, 247, 0.55)';
+        headEl.style.color = '#efe1c2';
+      }
+    }
+
+    if (modalHeadTitle) {
+      modalHeadTitle.textContent = isSys ? '< DÉTAIL DE COMPÉTENCE >' : (info.sectionTitle || 'Détail de compétence');
+      modalHeadTitle.style.fontFamily = isSys ? "'Chakra Petch', sans-serif" : "'Cinzel', Georgia, serif";
+    }
+
+    if (modalSectionBadge) {
+      if (isSys && info.sectionTitle && sys) {
+        modalSectionBadge.style.display = 'inline-block';
+        modalSectionBadge.textContent = info.sectionTitle;
+        modalSectionBadge.style.borderColor = sys.borderInner;
+        modalSectionBadge.style.color = sys.mutedText;
+      } else {
+        modalSectionBadge.style.display = 'none';
+      }
+    }
+
+    if (modalFeaturedBadge) {
+      modalFeaturedBadge.style.display = info.isFeatured ? 'inline-block' : 'none';
+      if (isSys && sys) {
+        modalFeaturedBadge.style.borderColor = sys.borderOuter;
+        modalFeaturedBadge.style.color = sys.bright;
+        modalFeaturedBadge.style.background = sys.glow;
+      } else {
+        modalFeaturedBadge.style.borderColor = 'rgba(133,94,16,0.5)';
+        modalFeaturedBadge.style.color = '#5a3f09';
+        modalFeaturedBadge.style.background = 'rgba(166,124,30,0.16)';
+      }
+    }
+
+    if (modalTitle) {
+      modalTitle.textContent = isSys ? ('[ ' + (info.name || 'Compétence') + ' ]') : (info.name || 'Compétence');
+      modalTitle.style.fontFamily = isSys ? "'Chakra Petch', sans-serif" : "'Cinzel', Georgia, serif";
+      modalTitle.style.color = isSys && sys ? sys.bright : '#17110b';
+      modalTitle.style.textShadow = isSys && sys ? ('0 0 10px ' + sys.glow) : 'none';
+    }
+
+    if (modalShort) {
+      if (info.shortDescription) {
+        modalShort.style.display = 'block';
+        modalShort.textContent = info.shortDescription;
+        modalShort.style.color = isSys && sys ? sys.mutedText : '#4d3c28';
+      } else {
+        modalShort.style.display = 'none';
+      }
+    }
+
+    if (modalDesc) {
+      modalDesc.textContent = info.description || 'Aucune description détaillée.';
+      if (isSys && sys) {
+        modalDesc.style.background = sys.cardBg;
+        modalDesc.style.border = '1px solid ' + sys.borderInner;
+        modalDesc.style.color = sys.softText;
+      } else {
+        modalDesc.style.background = 'rgba(255, 250, 238, 0.45)';
+        modalDesc.style.border = '1px solid rgba(107, 84, 52, 0.35)';
+        modalDesc.style.color = '#221912';
+      }
+    }
+
+    if (modalIconBox) {
+      modalIconBox.innerHTML = '';
+      if (isSys && sys) {
+        modalIconBox.style.border = '2px solid ' + sys.borderOuter;
+        modalIconBox.style.background = sys.iconInnerBg;
+        modalIconBox.style.boxShadow = '0 0 12px ' + sys.glow;
+      } else {
+        modalIconBox.style.border = '2px solid #594322';
+        modalIconBox.style.background = '#1f1915';
+      }
+      var imgEl = articleEl ? articleEl.querySelector('img') : null;
+      if (imgEl && imgEl.getAttribute('src')) {
+        var clonedImg = document.createElement('img');
+        clonedImg.src = imgEl.getAttribute('src');
+        clonedImg.alt = info.name || '';
+        modalIconBox.appendChild(clonedImg);
+      } else {
+        var ph = document.createElement('span');
+        ph.textContent = '★';
+        ph.style.fontSize = '24px';
+        ph.style.opacity = '0.55';
+        modalIconBox.appendChild(ph);
+      }
+    }
+
+    modal.classList.add('is-open');
+  }
+
+  if (META.hasAnyCompact) {
+    stage.addEventListener('click', function(e){
+      var target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      var card = target.closest('[data-skill-id][data-skill-compact="true"]');
+      if (!card) return;
+      var skId = card.getAttribute('data-skill-id');
+      if (skId && META.skills[skId] && META.skills[skId].isCompact) {
+        openSkillModal(skId, card);
+      }
+    });
+  }
+
+  if (modal) {
+    modal.addEventListener('click', function(e){
+      if (e.target === modal) closeSkillModal();
+    });
+  }
+  if (modalClose) {
+    modalClose.addEventListener('click', closeSkillModal);
+  }
+
   window.addEventListener('keydown', function(e){
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.key === 'ArrowRight') {
+    if (e.key === 'Escape') {
+      if (modal && modal.classList.contains('is-open')) {
+        e.preventDefault();
+        closeSkillModal();
+        return;
+      }
+      if (isHudHidden) {
+        e.preventDefault();
+        setHudHidden(false);
+        return;
+      }
+      return;
+    }
+    if ((e.key === 'h' || e.key === 'H') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (modal && modal.classList.contains('is-open')) return;
+      var ae = document.activeElement;
+      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) return;
       e.preventDefault();
-      goToView(getCurrentView() + 1);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      goToView(getCurrentView() - 1);
+      setHudHidden(!isHudHidden);
     }
   });
-
-  stage.addEventListener('wheel', function(e){
-    if (getTotalViews() <= 1) return;
-    var delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (Math.abs(delta) < 12) return;
-    var hasScroll = stage.scrollHeight > stage.clientHeight + 10;
-    if (hasScroll && !e.shiftKey) {
-      var atTop = stage.scrollTop <= 2;
-      var atBottom = stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 2;
-      if ((delta < 0 && !atTop) || (delta > 0 && !atBottom)) return;
-    }
-    var now = Date.now();
-    if (now - lastWheelTime < 450) return;
-    if (delta > 0 && getCurrentView() < getTotalViews() - 1) {
-      lastWheelTime = now;
-      goToView(getCurrentView() + 1);
-    } else if (delta < 0 && getCurrentView() > 0) {
-      lastWheelTime = now;
-      goToView(getCurrentView() - 1);
-    }
-  }, { passive: true });
-
-  stage.addEventListener('touchstart', function(e){
-    if (e.touches.length === 1) {
-      touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-    }
-  }, { passive: true });
-
-  stage.addEventListener('touchend', function(e){
-    if (!touchStart || !e.changedTouches[0]) return;
-    var dx = e.changedTouches[0].clientX - touchStart.x;
-    var dy = e.changedTouches[0].clientY - touchStart.y;
-    touchStart = null;
-    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      if (dx < 0) goToView(getCurrentView() + 1);
-      else goToView(getCurrentView() - 1);
-    }
-  }, { passive: true });
 
   window.addEventListener('resize', function(){
     syncDom();
@@ -928,12 +1347,33 @@ export async function buildInteractiveBookHtml(
     getPageLabel(idx, p, distributed.isDoublePage, false)
   );
 
+  const themeDef = getThemeDefinition(sheet);
+  const isVerticalSystem = themeDef.kind === 'procedural-system';
+  const systemPalette = getSystemPalette(sheet.runeAccent ?? 'cyan');
+  const skillsMap: Record<string, EmbeddedSkillMeta> = {};
+  for (const sec of sheet.sections) {
+    const secTitle = sec.title.trim().replace(/\s*:+\s*$/, '');
+    for (const sk of sec.skills) {
+      skillsMap[sk.id] = {
+        name: sk.name,
+        shortDescription: sk.shortDescription?.trim() ?? '',
+        description: sk.description,
+        isFeatured: Boolean(sk.isFeatured),
+        isCompact: resolveSkillCompact(sk, sheet),
+        sectionTitle: secTitle,
+      };
+    }
+  }
+  const hasAnyCompact = Object.values(skillsMap).some((s) => s.isCompact);
+
   const prefix =
     sheet.theme === 'scroll'
       ? 'parchemin'
-      : sheet.theme === 'custom'
-        ? 'fiche'
-        : 'grimoire';
+      : sheet.theme === 'system'
+        ? 'systeme'
+        : sheet.theme === 'custom'
+          ? 'fiche'
+          : 'grimoire';
   const filename = `${prefix}-${buildSheetFileSlug(sheet)}.html`;
 
   const html = `<!doctype html>
@@ -944,7 +1384,7 @@ export async function buildInteractiveBookHtml(
   <title>${escapeHtml(titleText)} — Livre Interactif</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@400;600;700&family=Inter:wght@400;500;600&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
 ${appCss}
 ${STANDALONE_READER_CSS}
@@ -961,9 +1401,14 @@ ${STANDALONE_READER_CSS}
           <button type="button" id="book-zoom-in" class="book-reader-btn" aria-label="Zoom avant">+</button>
           <button type="button" id="book-fit-btn" class="book-reader-btn is-active">Ajuster</button>
         </div>
+        <button type="button" id="book-hide-hud" class="book-reader-btn" title="Masquer les barres d'interface (H)">Masquer HUD</button>
         <button type="button" id="book-fs-btn" class="book-reader-btn book-desktop-only">Plein écran</button>
       </div>
     </header>
+
+    <button type="button" id="book-restore-hud" class="book-hud-restore" title="Afficher le HUD (H)" aria-label="Afficher le HUD (H)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
 
     <main id="book-stage" class="book-stage">
       <button type="button" id="book-prev-side" class="book-side-arrow is-prev" aria-label="Page précédente" hidden>&#8249;</button>
@@ -981,15 +1426,43 @@ ${STANDALONE_READER_CSS}
       <div id="book-nav-pills" class="book-nav-pills"></div>
       <button type="button" id="book-next-bar" class="book-reader-btn" aria-label="Page suivante">&rarr;</button>
     </nav>
+
+    <div id="book-skill-modal" class="book-skill-modal-backdrop" role="dialog" aria-modal="true" aria-label="Détail de compétence">
+      <div id="book-skill-modal-shell" class="book-skill-modal-shell">
+        <div class="book-skill-modal-head">
+          <span id="book-skill-modal-head-title" style="font-size:12.5px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">&lt; DÉTAIL DE COMPÉTENCE &gt;</span>
+          <button type="button" id="book-skill-modal-close" class="book-skill-modal-close" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="book-skill-modal-body">
+          <div class="book-skill-modal-top">
+            <div id="book-skill-modal-icon" class="book-skill-modal-icon"></div>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                <span id="book-skill-modal-section" style="display:none;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.1em;padding:2px 7px;border:1px solid;"></span>
+                <span id="book-skill-modal-featured" style="display:none;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:2px 7px;border:1px solid;">Compétence Signature</span>
+              </div>
+              <h2 id="book-skill-modal-title" style="margin:0 0 6px;font-size:21px;font-weight:700;line-height:1.2;word-break:break-word;"></h2>
+              <p id="book-skill-modal-short" style="display:none;margin:0;font-size:13px;line-height:1.35;"></p>
+            </div>
+          </div>
+          <div id="book-skill-modal-desc" class="book-skill-modal-desc"></div>
+        </div>
+      </div>
+    </div>
   </div>
   <script>
 ${buildReaderScript({
   pageCount,
   spreadCount,
   isDoublePage: distributed.isDoublePage,
+  isVerticalSystem,
   statsPageIndex: distributed.statsPageIndex,
   pageLabelsDesktop,
   pageLabelsMobile,
+  hasAnyCompact,
+  themeKind: themeDef.kind,
+  systemPalette,
+  skills: skillsMap,
 })}
   </script>
 </body>

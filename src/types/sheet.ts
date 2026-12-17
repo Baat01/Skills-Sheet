@@ -1,4 +1,6 @@
-export type SheetTheme = 'grimoire' | 'scroll' | 'custom';
+export type SheetTheme = 'grimoire' | 'scroll' | 'system' | 'custom';
+
+export type ThemeVersion = 'v1' | 'v2';
 
 export type LayoutDensity = 'comfortable' | 'compact' | 'ultra-compact';
 
@@ -6,9 +8,9 @@ export type StatsPlacement = 'left' | 'right' | 'bottom';
 
 export type ColumnTarget = 'left' | 'right' | 'auto';
 
-export type ColumnsCount = 1 | 2 | 3;
+export type ColumnsCount = 1 | 2 | 3 | 4;
 
-export type RuneAccent = 'violet' | 'gold' | 'crimson' | 'emerald';
+export type RuneAccent = 'cyan' | 'violet' | 'gold' | 'crimson' | 'emerald';
 
 export type BackgroundFitMode = 'cover' | 'stretch' | 'contain';
 
@@ -73,12 +75,25 @@ export const DEFAULT_CUSTOM_THEME_CONFIG: CustomThemeConfig = {
 export interface Skill {
   id: string;
   name: string;
+  shortDescription?: string; // aperçu court affiché sur la carte principale en mode compact
   description: string; // supporte les retours à la ligne
   iconDataUrl: string | null; // image carrée redimensionnée 160x160 côté client
   isFeatured?: boolean; // ex: compétence signature pleine largeur
+  isCompact?: boolean; // active le mode compact (pop-up) spécifiquement sur cette compétence
   fontScale?: number; // rétrocompatibilité : facteur commun (0.65 à 1.6)
   titleFontScale?: number; // facteur de taille du titre propre à la compétence (0.65 à 1.6)
   descFontScale?: number; // facteur de taille de la description propre à la compétence (0.65 à 1.6)
+}
+
+/**
+ * Résout l'état compact effectif d'une compétence avec rétrocompatibilité totale :
+ * utilise `skill.isCompact` s'il est défini, sinon retombe sur `sheet.compactSkillMode`.
+ */
+export function resolveSkillCompact(
+  skill: Pick<Skill, 'isCompact'>,
+  sheet: Pick<CharacterSheet, 'compactSkillMode'>
+): boolean {
+  return skill.isCompact ?? Boolean(sheet.compactSkillMode);
 }
 
 export interface StatItem {
@@ -119,10 +134,13 @@ export interface CharacterSheet {
   // Champs optionnels rétrocompatibles (multi-fiches, multi-pages, thèmes, alignement & taille de police)
   characterName?: string;
   themeId?: string;
+  themeVersion?: ThemeVersion;
   runeAccent?: RuneAccent;
   customThemeConfig?: CustomThemeConfig;
   pages?: SheetPage[];
   statsPageIndex?: number;
+  compactSkillMode?: boolean; // mode cartes compactes (icône + nom + pop-up au clic)
+  showShortDescription?: boolean; // affiche `shortDescription` sur la carte en mode compact (défaut true)
   skillFontScale?: number; // rétrocompatibilité : facteur global commun (0.65 à 1.6)
   skillTitleFontScale?: number; // facteur global des titres de compétences (0.65 à 1.6)
   skillDescFontScale?: number; // facteur global des descriptions de compétences (0.65 à 1.6)
@@ -141,6 +159,7 @@ export type SheetMetaPatch = Partial<
     | 'characterName'
     | 'theme'
     | 'themeId'
+    | 'themeVersion'
     | 'customBackgroundUrl'
     | 'layoutDensity'
     | 'statsPlacement'
@@ -149,6 +168,8 @@ export type SheetMetaPatch = Partial<
     | 'customThemeConfig'
     | 'pages'
     | 'statsPageIndex'
+    | 'compactSkillMode'
+    | 'showShortDescription'
     | 'skillFontScale'
     | 'skillTitleFontScale'
     | 'skillDescFontScale'

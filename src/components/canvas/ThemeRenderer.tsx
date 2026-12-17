@@ -2,6 +2,7 @@ import { CustomAssetTheme } from '../../themes/CustomAssetTheme';
 import { GrimoireTheme } from '../../themes/GrimoireTheme';
 import { ScrollTheme } from '../../themes/ScrollTheme';
 import { SlicedAssetTheme } from '../../themes/SlicedAssetTheme';
+import { SystemTheme } from '../../themes/SystemTheme';
 import { getThemeDefinition } from '../../themes/registry';
 import type { CharacterSheet } from '../../types/sheet';
 
@@ -33,6 +34,14 @@ export function ThemeRenderer({
     case 'procedural-scroll':
       return (
         <ScrollTheme
+          sheet={sheet}
+          pageIndex={singlePageIndex ?? viewIndex}
+          mobileFluid={mobileFluid}
+        />
+      );
+    case 'procedural-system':
+      return (
+        <SystemTheme
           sheet={sheet}
           pageIndex={singlePageIndex ?? viewIndex}
           mobileFluid={mobileFluid}

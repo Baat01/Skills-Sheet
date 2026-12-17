@@ -2,6 +2,7 @@ import { SkillCard } from '../components/canvas/SkillCard';
 import { StatsBlock } from '../components/canvas/StatsBlock';
 import {
   DEFAULT_CUSTOM_THEME_CONFIG,
+  resolveSkillCompact,
   type BackgroundFitMode,
   type CharacterSheet,
   type Section,
@@ -84,6 +85,8 @@ function CustomSectionBlock({
               sectionDescFontScale={section.descFontScale}
               variant="neutral"
               textTone={textTone}
+              compactMode={resolveSkillCompact(skill, sheet)}
+              showShortDescription={sheet.showShortDescription ?? true}
               style={getSkillFlexItemStyle(
                 section.columnsCount,
                 skill.isFeatured

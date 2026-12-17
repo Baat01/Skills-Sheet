@@ -2,15 +2,21 @@ import type { CSSProperties } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { useSheetStore } from '../../store/useSheetStore';
 import {
+  buildBevelClipPaths,
+  getSystemPalette,
+} from '../../themes/systemPalettes';
+import {
   FONT_SCALE_STEP,
   MAX_FONT_SCALE,
   MIN_FONT_SCALE,
   type LayoutDensity,
+  type RuneAccent,
   type Skill,
+  type ThemeVersion,
 } from '../../types/sheet';
 import { useCanvasInteraction } from './CanvasInteractionContext';
 
-export type SkillCardVariant = 'grimoire' | 'scroll' | 'neutral';
+export type SkillCardVariant = 'grimoire' | 'scroll' | 'system' | 'neutral';
 
 export interface SkillCardProps {
   skill: Skill;
@@ -23,7 +29,11 @@ export interface SkillCardProps {
   sectionTitleFontScale?: number;
   sectionDescFontScale?: number;
   variant?: SkillCardVariant;
+  themeVersion?: ThemeVersion;
   textTone?: 'dark' | 'light';
+  compactMode?: boolean;
+  showShortDescription?: boolean;
+  systemAccent?: RuneAccent;
   className?: string;
   style?: CSSProperties;
 }
@@ -94,64 +104,133 @@ const DENSITY_TOKENS: Record<LayoutDensity, DensityNumericTokens> = {
 
 export function getSkillIconFrameOuterStyle(
   variant: SkillCardVariant,
-  isFeatured: boolean
+  isFeatured: boolean,
+  systemAccent: RuneAccent = 'cyan',
+  themeVersion: ThemeVersion = 'v2'
 ): CSSProperties {
-  if (variant === 'scroll') {
+  if (variant === 'system') {
+    const palette = getSystemPalette(systemAccent);
     return {
-      background:
-        'linear-gradient(145deg, #dec690 0%, #b39259 42%, #7d6134 100%)',
-      border: '1px solid #594322',
+      background: palette.iconOuterBg,
+      border: `1.5px solid ${palette.borderOuter}`,
       boxShadow: isFeatured
-        ? '0 3px 6px rgba(34, 24, 10, 0.38), inset 0 1px 0 rgba(255, 249, 227, 0.55)'
-        : '0 1.5px 3px rgba(34, 24, 10, 0.3), inset 0 1px 0 rgba(255, 249, 227, 0.5)',
+        ? `0 0 12px ${palette.glowStrong}, inset 0 0 6px ${palette.glow}`
+        : `0 0 8px ${palette.glow}, inset 0 0 4px ${palette.glow}`,
+    };
+  }
+
+  if (variant === 'scroll') {
+    if (themeVersion === 'v1') {
+      return {
+        background:
+          'linear-gradient(145deg, #dec690 0%, #b39259 42%, #7d6134 100%)',
+        border: '1px solid #594322',
+        boxShadow: isFeatured
+          ? '0 3px 6px rgba(34, 24, 10, 0.38), inset 0 1px 0 rgba(255, 249, 227, 0.55)'
+          : '0 1.5px 3px rgba(34, 24, 10, 0.3), inset 0 1px 0 rgba(255, 249, 227, 0.5)',
+      };
+    }
+
+    return {
+      background: isFeatured
+        ? 'linear-gradient(145deg, #d4b068 0%, #7d5b28 36%, #2b1d10 74%, #9c763c 100%)'
+        : 'linear-gradient(145deg, #c29e59 0%, #6d4f24 34%, #26190e 74%, #8b6935 100%)',
+      border: '1px solid #2b1c0e',
+      boxShadow: isFeatured
+        ? '0 3px 7px rgba(34, 22, 8, 0.42), inset 0 1px 0 rgba(255, 245, 212, 0.55), inset 0 -1px 0 rgba(0, 0, 0, 0.55)'
+        : '0 2px 4px rgba(34, 22, 8, 0.34), inset 0 1px 0 rgba(255, 245, 212, 0.48), inset 0 -1px 0 rgba(0, 0, 0, 0.48)',
+    };
+  }
+
+  if (themeVersion === 'v1') {
+    return {
+      background: isFeatured
+        ? 'linear-gradient(145deg, #8f7b5b 0%, #524538 38%, #28211c 72%, #6e5d46 100%)'
+        : 'linear-gradient(145deg, #74695d 0%, #423a33 38%, #211c18 74%, #574e44 100%)',
+      border: '1px solid #14100d',
+      boxShadow: isFeatured
+        ? '0 3px 8px rgba(14, 9, 4, 0.62), inset 0 1px 0 rgba(255, 244, 218, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.72)'
+        : '0 2px 5px rgba(14, 9, 4, 0.55), inset 0 1px 0 rgba(255, 245, 225, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.68)',
     };
   }
 
   return {
     background: isFeatured
-      ? 'linear-gradient(145deg, #8f7b5b 0%, #524538 38%, #28211c 72%, #6e5d46 100%)'
-      : 'linear-gradient(145deg, #74695d 0%, #423a33 38%, #211c18 74%, #574e44 100%)',
-    border: '1px solid #14100d',
+      ? 'linear-gradient(145deg, #a89578 0%, #5e5042 36%, #221c18 72%, #7d6b52 100%)'
+      : 'linear-gradient(145deg, #8a7c6e 0%, #4b4139 38%, #1e1915 74%, #665b4f 100%)',
+    border: '1px solid #120e0b',
     boxShadow: isFeatured
-      ? '0 3px 8px rgba(14, 9, 4, 0.62), inset 0 1px 0 rgba(255, 244, 218, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.72)'
-      : '0 2px 5px rgba(14, 9, 4, 0.55), inset 0 1px 0 rgba(255, 245, 225, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.68)',
+      ? '0 3px 9px rgba(14, 9, 4, 0.65), inset 0 1px 0 rgba(255, 244, 218, 0.42), inset 0 -1px 0 rgba(0, 0, 0, 0.78)'
+      : '0 2px 6px rgba(14, 9, 4, 0.58), inset 0 1px 0 rgba(255, 245, 225, 0.34), inset 0 -1px 0 rgba(0, 0, 0, 0.72)',
   };
 }
 
 export function getSkillIconFrameInnerStyle(
-  variant: SkillCardVariant
+  variant: SkillCardVariant,
+  systemAccent: RuneAccent = 'cyan',
+  themeVersion: ThemeVersion = 'v2'
 ): CSSProperties {
+  if (variant === 'system') {
+    const palette = getSystemPalette(systemAccent);
+    return {
+      background: palette.iconInnerBg,
+      border: `1px solid ${palette.borderInner}`,
+      boxShadow: 'inset 0 0 8px rgba(0, 0, 0, 0.75)',
+    };
+  }
+
   if (variant === 'scroll') {
+    if (themeVersion === 'v1') {
+      return {
+        background:
+          'radial-gradient(circle at 35% 30%, #f5efe2 0%, #e4dac5 100%)',
+        border: '1px solid rgba(94, 71, 38, 0.65)',
+        boxShadow: 'inset 0 1px 3px rgba(64, 46, 20, 0.28)',
+      };
+    }
+
     return {
       background:
-        'radial-gradient(circle at 35% 30%, #f5efe2 0%, #e4dac5 100%)',
-      border: '1px solid rgba(94, 71, 38, 0.65)',
-      boxShadow: 'inset 0 1px 3px rgba(64, 46, 20, 0.28)',
+        'radial-gradient(circle at 35% 30%, #f7f1e3 0%, #e5dac2 100%)',
+      border: '1px solid rgba(168, 132, 64, 0.78)',
+      boxShadow: 'inset 0 1px 4px rgba(48, 32, 12, 0.34)',
+    };
+  }
+
+  if (themeVersion === 'v1') {
+    return {
+      background: 'radial-gradient(circle at 35% 30%, #332922 0%, #17120e 100%)',
+      border: '1px solid #0d0a08',
+      boxShadow: 'inset 0 2px 5px rgba(0, 0, 0, 0.78)',
     };
   }
 
   return {
-    background: 'radial-gradient(circle at 35% 30%, #332922 0%, #17120e 100%)',
-    border: '1px solid #0d0a08',
-    boxShadow: 'inset 0 2px 5px rgba(0, 0, 0, 0.78)',
+    background: 'radial-gradient(circle at 35% 30%, #362c24 0%, #16110d 100%)',
+    border: '1px solid #3d332a',
+    boxShadow: 'inset 0 2px 6px rgba(0, 0, 0, 0.82), 0 0 0 1px #0d0a08',
   };
 }
 
 function PlaceholderEmblem({
   variant,
   isFeatured,
+  systemAccent = 'cyan',
 }: {
   variant: SkillCardVariant;
   isFeatured: boolean;
+  systemAccent?: RuneAccent;
 }) {
   const strokeColor =
-    variant === 'scroll'
-      ? isFeatured
-        ? '#7d5b24'
-        : '#8b7350'
-      : isFeatured
-        ? '#c9a66b'
-        : '#9a8462';
+    variant === 'system'
+      ? getSystemPalette(systemAccent).mutedText
+      : variant === 'scroll'
+        ? isFeatured
+          ? '#7d5b24'
+          : '#8b7350'
+        : isFeatured
+          ? '#c9a66b'
+          : '#9a8462';
 
   return (
     <div className="w-full h-full flex items-center justify-center select-none">
@@ -195,7 +274,11 @@ export function SkillCard({
   sectionTitleFontScale,
   sectionDescFontScale,
   variant = 'grimoire',
+  themeVersion = 'v2',
   textTone = 'dark',
+  compactMode,
+  showShortDescription = true,
+  systemAccent = 'cyan',
   className = '',
   style,
 }: SkillCardProps) {
@@ -211,9 +294,17 @@ export function SkillCard({
   const setSkillDescFontScale = useSheetStore(
     (state) => state.setSkillDescFontScale
   );
-  const { readOnly, onSelectSkill } = useCanvasInteraction();
+  const {
+    readOnly,
+    compactSkillMode,
+    onSelectSkill,
+    onOpenSkillDetail,
+  } = useCanvasInteraction();
   const isReadOnly = Boolean(readOnly);
-  const isInteractive = Boolean(!isReadOnly && sectionId && onSelectSkill);
+  const isCompact = compactMode ?? Boolean(compactSkillMode);
+  const canOpenDetail = Boolean(isCompact && sectionId && onOpenSkillDetail);
+  const canDirectEdit = Boolean(!isCompact && !isReadOnly && sectionId && onSelectSkill);
+  const isClickable = canOpenDetail || canDirectEdit;
 
   const tokens = DENSITY_TOKENS[density];
   const isFeatured = Boolean(skill.isFeatured);
@@ -247,10 +338,27 @@ export function SkillCard({
         10
     ) / 10;
 
-  const titleColorClass =
-    textTone === 'light' ? 'text-parchment-100' : 'text-[#140f0b]';
-  const descColorClass =
-    textTone === 'light' ? 'text-parchment-200/90' : 'text-[#241c15]';
+  const isSystem = variant === 'system';
+  const sysPalette = isSystem ? getSystemPalette(systemAccent) : null;
+
+  const titleColorClass = isSystem
+    ? ''
+    : textTone === 'light'
+      ? 'text-parchment-100'
+      : 'text-[#140f0b]';
+  const descColorClass = isSystem
+    ? ''
+    : textTone === 'light'
+      ? 'text-parchment-200/90'
+      : 'text-[#241c15]';
+
+  const displayedText = isCompact
+    ? showShortDescription
+      ? (skill.shortDescription?.trim() ?? '')
+      : ''
+    : skill.description;
+  const hasVisibleDesc = displayedText.trim().length > 0;
+  const centerVertically = isCompact && !hasVisibleDesc;
 
   const localTitlePercent = Math.round(localTitleScale * 100);
   const localDescPercent = Math.round(localDescScale * 100);
@@ -259,42 +367,187 @@ export function SkillCard({
   const hasLocalTitleOverride = localTitlePercent !== 100;
   const hasLocalDescOverride = localDescPercent !== 100;
 
+  const handleCardClick = () => {
+    if (!sectionId) return;
+    if (canOpenDetail && onOpenSkillDetail) {
+      onOpenSkillDetail(sectionId, skill.id);
+      return;
+    }
+    if (canDirectEdit && onSelectSkill) {
+      onSelectSkill(sectionId, skill.id);
+    }
+  };
+
+  const cardBevel = buildBevelClipPaths(
+    isFeatured ? 13 : 10,
+    isFeatured ? 2 : 1.5
+  );
+
+  const cardInnerContent = (
+    <>
+      {/* Cadre carré métallique / technologique */}
+      <div
+        className={[
+          'shrink-0 p-[3px] rounded-[4px]',
+          centerVertically ? 'self-center' : 'self-start',
+          isFeatured ? tokens.featuredIconSizeClass : tokens.iconSizeClass,
+        ].join(' ')}
+        style={getSkillIconFrameOuterStyle(
+          variant,
+          isFeatured,
+          systemAccent,
+          themeVersion
+        )}
+      >
+        <div
+          className="w-full h-full rounded-[2px] overflow-hidden"
+          style={getSkillIconFrameInnerStyle(variant, systemAccent, themeVersion)}
+        >
+          {skill.iconDataUrl ? (
+            <img
+              src={skill.iconDataUrl}
+              alt={skill.name}
+              className="w-full h-full object-cover object-center block"
+              draggable={false}
+            />
+          ) : (
+            <PlaceholderEmblem
+              variant={variant}
+              isFeatured={isFeatured}
+              systemAccent={systemAccent}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Bloc titre + description / aperçu court */}
+      <div
+        className={[
+          'min-w-0 flex flex-col',
+          centerVertically ? 'justify-center' : 'justify-start',
+        ].join(' ')}
+      >
+        <h3
+          className={[
+            isSystem
+              ? 'font-system font-bold uppercase tracking-[0.04em] break-words'
+              : 'font-display font-small-caps font-semibold tracking-[0.02em] break-words',
+            titleColorClass,
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          style={{
+            ...(sysPalette
+              ? {
+                  color: sysPalette.bright,
+                  textShadow: isFeatured
+                    ? `0 0 10px ${sysPalette.glow}`
+                    : `0 0 6px ${sysPalette.glow}`,
+                }
+              : {}),
+            fontSize: `${computedTitlePx}px`,
+            lineHeight: isFeatured
+              ? tokens.featuredTitleLineHeight
+              : tokens.titleLineHeight,
+          }}
+        >
+          {isSystem
+            ? `[ ${skill.name || 'Compétence sans titre'} ]`
+            : skill.name || 'Compétence sans titre'}
+        </h3>
+
+        {hasVisibleDesc && (
+          <p
+            className={[
+              'font-sans whitespace-pre-line break-words',
+              isFeatured ? 'mt-1' : 'mt-0.5',
+              descColorClass,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            style={{
+              ...(sysPalette ? { color: sysPalette.softText } : {}),
+              fontSize: `${computedDescPx}px`,
+              lineHeight: isFeatured
+                ? tokens.featuredDescLineHeight
+                : tokens.descLineHeight,
+            }}
+          >
+            {displayedText}
+          </p>
+        )}
+      </div>
+    </>
+  );
+
+  const compactCartoucheStyle: CSSProperties | undefined =
+    themeVersion !== 'v1' && !isSystem && isCompact
+      ? variant === 'grimoire'
+        ? {
+            background:
+              'linear-gradient(180deg, rgba(255, 248, 232, 0.36) 0%, rgba(212, 188, 146, 0.22) 100%)',
+            border: '1px solid rgba(94, 68, 38, 0.34)',
+            boxShadow:
+              'inset 0 1px 0 rgba(255, 250, 238, 0.48), 0 1px 2px rgba(48, 32, 12, 0.1)',
+          }
+        : variant === 'scroll'
+          ? {
+              background: 'rgba(255, 252, 244, 0.5)',
+              border: '1px solid rgba(112, 92, 64, 0.28)',
+              boxShadow:
+                'inset 0 1px 0 rgba(255, 254, 248, 0.6), 0 1px 2px rgba(48, 32, 12, 0.08)',
+            }
+          : undefined
+      : undefined;
+
   return (
     <article
-      style={style}
+      style={
+        compactCartoucheStyle ? { ...style, ...compactCartoucheStyle } : style
+      }
       data-skill-id={skill.id}
       data-section-id={sectionId}
-      onClick={
-        isInteractive && sectionId && onSelectSkill
-          ? () => onSelectSkill(sectionId, skill.id)
-          : undefined
-      }
+      data-skill-compact={isCompact ? 'true' : 'false'}
+      onClick={isClickable ? handleCardClick : undefined}
       title={
-        isInteractive
-          ? `Cliquer pour éditer « ${skill.name || 'cette compétence'} »`
-          : undefined
+        canOpenDetail
+          ? 'Cliquer pour voir les détails'
+          : canDirectEdit
+            ? `Cliquer pour éditer « ${skill.name || 'cette compétence'} »`
+            : undefined
       }
       className={[
-        'relative group/skill grid grid-cols-[auto_minmax(0,1fr)] items-start rounded-[4px]',
-        isInteractive ? 'cursor-pointer' : '',
-        isFeatured ? tokens.featuredGapClass : tokens.gapClass,
-        isFeatured ? tokens.featuredPaddingClass : '',
+        'relative group/skill rounded-[4px]',
+        isSystem
+          ? ''
+          : [
+              'grid grid-cols-[auto_minmax(0,1fr)]',
+              centerVertically ? 'items-center' : 'items-start',
+              compactCartoucheStyle ? 'px-2 py-1.5' : isCompact ? 'py-0.5' : '',
+              isFeatured ? tokens.featuredGapClass : tokens.gapClass,
+              isFeatured && !compactCartoucheStyle ? tokens.featuredPaddingClass : '',
+            ]
+              .filter(Boolean)
+              .join(' '),
+        isClickable ? 'cursor-pointer' : '',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
       {/* Léger contour de survol cliquable — strictement exclu de l'export PNG */}
-      {isInteractive && (
+      {isClickable && (
         <div
           data-export-ignore="true"
           aria-hidden="true"
           className={[
-            'pointer-events-none absolute -inset-1 rounded-[6px] opacity-0 transition-opacity duration-150',
+            'pointer-events-none absolute -inset-1 rounded-[6px] opacity-0 transition-opacity duration-150 z-20',
             'group-hover/skill:opacity-100',
-            textTone === 'light'
-              ? 'ring-1 ring-amber-300/45 bg-amber-200/[0.06]'
-              : 'ring-1 ring-amber-700/40 bg-amber-600/[0.06]',
+            isSystem
+              ? 'ring-1 ring-sky-400/65 bg-sky-400/[0.08]'
+              : textTone === 'light'
+                ? 'ring-1 ring-amber-300/45 bg-amber-200/[0.06]'
+                : 'ring-1 ring-amber-700/40 bg-amber-600/[0.06]',
           ].join(' ')}
         />
       )}
@@ -315,7 +568,7 @@ export function SkillCard({
             'focus-within:opacity-100 focus-within:pointer-events-auto',
           ].join(' ')}
         >
-          {/* Ligne Titre (Cinzel) */}
+          {/* Ligne Titre */}
           <div className="flex items-center justify-end gap-0.5">
             <span className="text-[9px] font-sans uppercase tracking-wider text-amber-300/80 pr-0.5 select-none">
               Titre
@@ -373,7 +626,7 @@ export function SkillCard({
             )}
           </div>
 
-          {/* Ligne Texte (Inter) */}
+          {/* Ligne Texte */}
           <div className="flex items-center justify-end gap-0.5 border-t border-slate-800/80 pt-0.5">
             <span className="text-[9px] font-sans uppercase tracking-wider text-slate-400 pr-0.5 select-none">
               Texte
@@ -433,66 +686,39 @@ export function SkillCard({
         </div>
       )}
 
-      {/* Cadre carré métallique / biseauté */}
-      <div
-        className={[
-          'shrink-0 p-[3px] rounded-[4px] self-start',
-          isFeatured ? tokens.featuredIconSizeClass : tokens.iconSizeClass,
-        ].join(' ')}
-        style={getSkillIconFrameOuterStyle(variant, isFeatured)}
-      >
+      {isSystem && sysPalette ? (
+        /* Panneau biseauté à 45° exact (chanfrein interne calculé sans fente ni surépaisseur) */
         <div
-          className="w-full h-full rounded-[2px] overflow-hidden"
-          style={getSkillIconFrameInnerStyle(variant)}
-        >
-          {skill.iconDataUrl ? (
-            <img
-              src={skill.iconDataUrl}
-              alt={skill.name}
-              className="w-full h-full object-cover object-center block"
-              draggable={false}
-            />
-          ) : (
-            <PlaceholderEmblem variant={variant} isFeatured={isFeatured} />
-          )}
-        </div>
-      </div>
-
-      {/* Bloc titre + description strictement aligné en haut */}
-      <div className="min-w-0 flex flex-col justify-start">
-        <h3
-          className={[
-            'font-display font-small-caps font-semibold tracking-[0.02em] break-words',
-            titleColorClass,
-          ].join(' ')}
+          className="relative w-full"
           style={{
-            fontSize: `${computedTitlePx}px`,
-            lineHeight: isFeatured
-              ? tokens.featuredTitleLineHeight
-              : tokens.titleLineHeight,
+            padding: isFeatured ? '2px' : '1.5px',
+            clipPath: cardBevel.outer,
+            background: isFeatured
+              ? sysPalette.featuredCardBorderGrad
+              : sysPalette.cardBorderGrad,
           }}
         >
-          {skill.name || 'Compétence sans titre'}
-        </h3>
-
-        {skill.description.trim().length > 0 && (
-          <p
+          <div
             className={[
-              'font-sans whitespace-pre-line break-words',
-              isFeatured ? 'mt-1' : 'mt-0.5',
-              descColorClass,
+              'grid grid-cols-[auto_minmax(0,1fr)] w-full',
+              centerVertically ? 'items-center' : 'items-start',
+              isFeatured ? tokens.featuredGapClass : tokens.gapClass,
+              isFeatured ? 'px-4 py-3.5' : 'px-3 py-2.5',
             ].join(' ')}
             style={{
-              fontSize: `${computedDescPx}px`,
-              lineHeight: isFeatured
-                ? tokens.featuredDescLineHeight
-                : tokens.descLineHeight,
+              clipPath: cardBevel.inner,
+              background: isFeatured
+                ? sysPalette.featuredCardBg
+                : sysPalette.cardBg,
+              boxShadow: `inset 0 0 12px ${sysPalette.cardInnerGlow}`,
             }}
           >
-            {skill.description}
-          </p>
-        )}
-      </div>
+            {cardInnerContent}
+          </div>
+        </div>
+      ) : (
+        cardInnerContent
+      )}
     </article>
   );
 }

@@ -1,5 +1,14 @@
 import type { CSSProperties } from 'react';
-import type { LayoutDensity, OrphanAlign, StatItem } from '../../types/sheet';
+import {
+  buildBevelClipPaths,
+  getSystemPalette,
+} from '../../themes/systemPalettes';
+import type {
+  LayoutDensity,
+  OrphanAlign,
+  RuneAccent,
+  StatItem,
+} from '../../types/sheet';
 import { useCanvasInteraction } from './CanvasInteractionContext';
 
 export interface StatsBlockProps {
@@ -10,7 +19,18 @@ export interface StatsBlockProps {
   align?: 'left' | 'center';
   orphanAlign?: OrphanAlign;
   textTone?: 'dark' | 'light';
+  variant?: 'classic' | 'grimoire' | 'scroll' | 'system';
+  systemAccent?: RuneAccent;
   className?: string;
+}
+
+function computeDecorativeGaugePercent(rawValue: string): number {
+  const match = /-?\d+(?:[.,]\d+)?/.exec(rawValue.trim());
+  if (!match) return 62;
+  const num = Number.parseFloat(match[0].replace(',', '.'));
+  if (!Number.isFinite(num) || num <= 0) return 15;
+  if (num <= 100) return Math.max(12, Math.min(100, Math.round(num)));
+  return Math.max(60, Math.min(100, Math.round(52 + Math.log10(num) * 16)));
 }
 
 const STATS_DENSITY_TOKENS: Record<
@@ -58,6 +78,8 @@ export function StatsBlock({
   align = 'left',
   orphanAlign = 'center',
   textTone = 'dark',
+  variant = 'classic',
+  systemAccent = 'cyan',
   className = '',
 }: StatsBlockProps) {
   const { readOnly, onSelectStats } = useCanvasInteraction();
@@ -81,6 +103,120 @@ export function StatsBlock({
     ? normalizedTitle
     : `${normalizedTitle}\u00A0:`;
 
+  if (variant === 'system') {
+    const palette = getSystemPalette(systemAccent);
+    const cleanSystemTitle = title.trim().replace(/\s*:+\s*$/, '') || 'STATISTIQUES';
+    const badgeBevel = buildBevelClipPaths(8, 1.5);
+
+    return (
+      <section
+        onClick={isInteractive && onSelectStats ? () => onSelectStats() : undefined}
+        title={isInteractive ? 'Cliquer pour éditer les statistiques' : undefined}
+        className={[
+          'relative group/stats w-full flex flex-col items-center rounded-[6px]',
+          isInteractive ? 'cursor-pointer' : '',
+          className,
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        {isInteractive && (
+          <div
+            data-export-ignore="true"
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-1.5 rounded-[6px] opacity-0 transition-opacity duration-150 group-hover/stats:opacity-100 ring-1 ring-sky-400/50 bg-sky-400/[0.06]"
+          />
+        )}
+
+        <h2
+          className="font-system font-bold uppercase tracking-[0.12em] text-center mb-3"
+          style={{
+            fontSize:
+              density === 'ultra-compact'
+                ? '16px'
+                : density === 'compact'
+                  ? '18px'
+                  : '20px',
+            color: palette.bright,
+            textShadow: `0 0 10px ${palette.glow}`,
+          }}
+        >
+          [ {cleanSystemTitle} ]
+        </h2>
+
+        <dl
+          className={[
+            'w-full flex flex-wrap items-stretch gap-2.5',
+            orphanAlign === 'left' ? 'justify-start' : 'justify-center',
+          ].join(' ')}
+        >
+          {stats.map((stat) => {
+            const pct = computeDecorativeGaugePercent(stat.value);
+            return (
+              <div
+                key={stat.id}
+                className="min-w-[142px] max-w-[230px] flex-1 basis-[155px]"
+                style={{
+                  padding: '1.5px',
+                  clipPath: badgeBevel.outer,
+                  background: palette.cardBorderGrad,
+                }}
+              >
+                <div
+                  className="h-full px-3 py-2 flex flex-col justify-between gap-1.5"
+                  style={{
+                    clipPath: badgeBevel.inner,
+                    background: palette.cardBg,
+                    boxShadow: `inset 0 0 10px ${palette.cardInnerGlow}`,
+                  }}
+                >
+                  <div className="font-system font-semibold uppercase tracking-[0.04em] text-center leading-tight text-[13px]">
+                    <dt
+                      className="inline"
+                      style={{ color: palette.softText }}
+                    >
+                      {stat.label}
+                    </dt>
+                    <span
+                      className="mx-1"
+                      style={{ color: palette.mutedText }}
+                    >
+                      :
+                    </span>
+                    <dd
+                      className="inline font-bold"
+                      style={{ color: palette.bright }}
+                    >
+                      {stat.value}
+                    </dd>
+                  </div>
+
+                  {/* Barre de jauge HUD décorative */}
+                  <div
+                    className="w-full h-[5px] rounded-[1px] overflow-hidden border"
+                    style={{
+                      backgroundColor: palette.gaugeTrack,
+                      borderColor: palette.borderInner,
+                    }}
+                    aria-hidden="true"
+                  >
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundImage: palette.gaugeFill,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </dl>
+      </section>
+    );
+  }
+
   const twoColContainerStyle: CSSProperties = {
     columnGap: `${tokens.colGapPx}px`,
     rowGap: `${tokens.rowGapPx}px`,
@@ -92,6 +228,9 @@ export function StatsBlock({
     flexGrow: 0,
     flexShrink: 0,
   };
+
+  const isGrimoire = variant === 'grimoire';
+  const isScroll = variant === 'scroll';
 
   return (
     <section
@@ -119,16 +258,68 @@ export function StatsBlock({
           ].join(' ')}
         />
       )}
+
+      {isGrimoire && (
+        <div
+          className="w-full max-w-[380px] flex items-center gap-2 mb-2.5 select-none pointer-events-none"
+          aria-hidden="true"
+        >
+          <span
+            className="flex-1 h-[1px]"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(94, 68, 38, 0) 0%, rgba(94, 68, 38, 0.45) 100%)',
+            }}
+          />
+          <span className="w-1.5 h-1.5 rotate-45 border border-[#5e462a]/70 bg-[#9b7847]/45 shrink-0" />
+          <span
+            className="flex-1 h-[1px]"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(94, 68, 38, 0.45) 0%, rgba(94, 68, 38, 0) 100%)',
+            }}
+          />
+        </div>
+      )}
+
       <h2
         className={[
           'font-display font-small-caps font-semibold tracking-[0.04em] whitespace-nowrap',
           tokens.titleClass,
-          tokens.titleMarginClass,
+          isScroll ? 'mb-1' : tokens.titleMarginClass,
           titleColorClass,
         ].join(' ')}
       >
         {displayTitle}
       </h2>
+
+      {isScroll && (
+        <div
+          className={[
+            'w-full max-w-[260px] flex items-center gap-1.5 mb-2.5 select-none pointer-events-none',
+            align === 'center' ? 'justify-center' : 'justify-start',
+          ].join(' ')}
+          aria-hidden="true"
+        >
+          {align === 'center' && (
+            <span
+              className="flex-1 h-[1px]"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(44, 34, 24, 0) 0%, rgba(44, 34, 24, 0.5) 100%)',
+              }}
+            />
+          )}
+          <span className="w-1.5 h-1.5 bg-[#9e2b22]/75 rotate-45 shrink-0" />
+          <span
+            className="flex-1 h-[1px]"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(44, 34, 24, 0.5) 0%, rgba(44, 34, 24, 0) 100%)',
+            }}
+          />
+        </div>
+      )}
 
       {resolvedColumns === 1 ? (
         <dl
@@ -180,6 +371,29 @@ export function StatsBlock({
             </div>
           ))}
         </dl>
+      )}
+
+      {isGrimoire && (
+        <div
+          className="w-full max-w-[380px] flex items-center gap-2 mt-2.5 select-none pointer-events-none"
+          aria-hidden="true"
+        >
+          <span
+            className="flex-1 h-[1px]"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(94, 68, 38, 0) 0%, rgba(94, 68, 38, 0.45) 100%)',
+            }}
+          />
+          <span className="w-1.5 h-1.5 rotate-45 border border-[#5e462a]/70 bg-[#9b7847]/45 shrink-0" />
+          <span
+            className="flex-1 h-[1px]"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(94, 68, 38, 0.45) 0%, rgba(94, 68, 38, 0) 100%)',
+            }}
+          />
+        </div>
       )}
     </section>
   );

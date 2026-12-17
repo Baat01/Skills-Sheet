@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { SkillCard, type SkillCardVariant } from '../components/canvas/SkillCard';
 import { StatsBlock } from '../components/canvas/StatsBlock';
-import type { CharacterSheet, Section } from '../types/sheet';
+import {
+  resolveSkillCompact,
+  type CharacterSheet,
+  type Section,
+} from '../types/sheet';
 import {
   SECTION_DENSITY_CLASSES,
   distributeSheetByPages,
@@ -73,6 +77,8 @@ function SlicedSection({
               sectionDescFontScale={section.descFontScale}
               variant={cardVariant}
               textTone={textTone}
+              compactMode={resolveSkillCompact(skill, sheet)}
+              showShortDescription={sheet.showShortDescription ?? true}
               style={getSkillFlexItemStyle(
                 section.columnsCount,
                 skill.isFeatured

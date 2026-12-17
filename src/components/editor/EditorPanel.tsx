@@ -22,6 +22,7 @@ import {
   HardDrive,
   Layers,
   Loader2,
+  Monitor,
   Package,
   PanelLeftClose,
   RefreshCw,
@@ -147,6 +148,19 @@ export function EditorPanel({
     }, 3500);
     return () => window.clearTimeout(timeoutId);
   }, [confirmDeleteId]);
+
+  useEffect(() => {
+    if (!isPreviewOpen) return;
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsPreviewOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc, true);
+    return () => window.removeEventListener('keydown', handleEsc, true);
+  }, [isPreviewOpen]);
 
   const canDeleteSheet = sheets.length > 1;
   const totalSkills = sheet.sections.reduce(
@@ -446,6 +460,8 @@ export function EditorPanel({
             <div className="flex items-center gap-2">
               {sheet.theme === 'scroll' ? (
                 <ScrollText className="w-4 h-4 text-amber-400" />
+              ) : sheet.theme === 'system' ? (
+                <Monitor className="w-4 h-4 text-sky-400" />
               ) : (
                 <BookOpen className="w-4 h-4 text-purple-400" />
               )}
@@ -910,6 +926,7 @@ export function EditorPanel({
       {/* Modale d'aperçu du PNG réellement généré */}
       {isPreviewOpen && lastExportedPng && (
         <div
+          data-png-preview-modal="true"
           role="dialog"
           aria-modal="true"
           aria-label="Aperçu du PNG exporté"

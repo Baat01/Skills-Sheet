@@ -8,6 +8,7 @@ import type {
 export type ThemeEngineKind =
   | 'procedural-grimoire'
   | 'procedural-scroll'
+  | 'procedural-system'
   | 'asset-sliced'
   | 'asset-custom';
 
@@ -42,6 +43,7 @@ export interface ThemeDefinition {
 export const DEFAULT_THEME_ID_BY_BASE: Record<SheetTheme, string> = {
   grimoire: 'procedural-grimoire',
   scroll: 'procedural-scroll',
+  system: 'procedural-system',
   custom: 'asset-custom',
 };
 
@@ -65,6 +67,16 @@ export const THEME_REGISTRY: readonly ThemeDefinition[] = [
     kind: 'procedural-scroll',
     cardVariant: 'scroll',
     supportsRuneAccent: false,
+  },
+  {
+    id: 'procedural-system',
+    name: 'Fenêtre Système (Style RPG / ORV)',
+    description:
+      'Interface holographique verticale à cadre octogonal lumineux, jauges HUD et cartes biseautées (1 à 4 colonnes).',
+    baseTheme: 'system',
+    kind: 'procedural-system',
+    cardVariant: 'system',
+    supportsRuneAccent: true,
   },
   {
     id: 'asset-custom',

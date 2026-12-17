@@ -23,6 +23,7 @@ import {
 import { BookViewMode } from './components/viewer/BookViewMode';
 import { useActiveSheet, useSheetStore } from './store/useSheetStore';
 import { getSheetPages } from './themes/layoutHelpers';
+import { getThemeDefinition } from './themes/registry';
 import {
   fetchLocalDiskSnapshot,
   type LocalCapabilities,
@@ -40,6 +41,7 @@ function App() {
   );
   const mergeSavedSkills = useSheetStore((state) => state.mergeSavedSkills);
   const loadSheetFromJson = useSheetStore((state) => state.loadSheetFromJson);
+  const setThemeVersion = useSheetStore((state) => state.setThemeVersion);
 
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 900 : false
@@ -73,6 +75,12 @@ function App() {
   const mobileJsonInputRef = useRef<HTMLInputElement | null>(null);
 
   const pages = useMemo(() => getSheetPages(sheet), [sheet]);
+  const themeDef = useMemo(() => getThemeDefinition(sheet), [sheet]);
+  const isProceduralTheme =
+    themeDef.kind === 'procedural-grimoire' ||
+    themeDef.kind === 'procedural-scroll' ||
+    themeDef.kind === 'procedural-system';
+  const activeThemeVersion = sheet.themeVersion ?? 'v2';
 
   // Suivi responsive desktop / mobile (< 900px = 1 page, < 768px = barre mobile rapide)
   useEffect(() => {
@@ -209,7 +217,7 @@ function App() {
   };
 
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-[#090b10] text-slate-100">
+    <div className="h-screen w-screen flex overflow-hidden bg-[#070609] text-slate-100">
       {/* Panneau latéral d'édition pliable (~400px, plein écran en tiroir sur mobile) */}
       <div
         className={[
@@ -358,6 +366,45 @@ function App() {
               <BookOpen className="w-3.5 h-3.5 text-amber-300" />
               <span>Mode Vue</span>
             </button>
+
+            {isProceduralTheme && (
+              <>
+                <div className="w-px h-4 bg-slate-800 mx-0.5" aria-hidden="true" />
+                <div
+                  data-export-ignore="true"
+                  data-canvas-version-toggle="true"
+                  role="group"
+                  aria-label="Comparer style V1 ou V2"
+                  className="inline-flex items-center rounded border border-slate-800 bg-slate-900 p-0.5"
+                >
+                  {(['v1', 'v2'] as const).map((ver) => {
+                    const active = activeThemeVersion === ver;
+                    return (
+                      <button
+                        key={ver}
+                        type="button"
+                        data-canvas-version-btn={ver}
+                        aria-pressed={active}
+                        onClick={() => setThemeVersion(ver)}
+                        title={
+                          ver === 'v1'
+                            ? 'Style V1 (Classique)'
+                            : 'Style V2 (Raffiné)'
+                        }
+                        className={[
+                          'px-1.5 py-0.5 text-[10.5px] font-mono font-semibold uppercase rounded transition-colors',
+                          active
+                            ? 'bg-amber-500/25 text-amber-200'
+                            : 'text-slate-400 hover:text-slate-200',
+                        ].join(' ')}
+                      >
+                        {ver.toUpperCase()}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
 
             <div className="w-px h-4 bg-slate-800 mx-0.5" aria-hidden="true" />
 

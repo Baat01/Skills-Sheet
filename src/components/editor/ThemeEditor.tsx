@@ -1,4 +1,10 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+} from 'react';
 import {
   Image as ImageIcon,
   Loader2,
@@ -16,6 +22,7 @@ import {
 import { THEME_REGISTRY, getThemeDefinition } from '../../themes/registry';
 import {
   DEFAULT_CUSTOM_THEME_CONFIG,
+  resolveSkillCompact,
   type BackgroundFitMode,
   type ContrastVeilTone,
   type LayoutDensity,
@@ -23,6 +30,7 @@ import {
   type PaddingConfig,
   type RuneAccent,
   type StatsPlacement,
+  type ThemeVersion,
 } from '../../types/sheet';
 import {
   ImageProcessingError,
@@ -31,14 +39,27 @@ import {
 } from '../../utils/imageProcessor';
 import { FontScaleControl } from './FontScaleControl';
 
-const RUNE_OPTIONS: readonly {
+const GRIMOIRE_ACCENT_OPTIONS: readonly {
   value: RuneAccent;
   label: string;
   swatchClass: string;
 }[] = [
+  { value: 'cyan', label: 'Cyan Arcane', swatchClass: 'bg-sky-400' },
   { value: 'violet', label: 'Violet', swatchClass: 'bg-purple-500' },
   { value: 'gold', label: 'Or', swatchClass: 'bg-amber-400' },
   { value: 'crimson', label: 'Cramoisi', swatchClass: 'bg-rose-500' },
+  { value: 'emerald', label: 'Émeraude', swatchClass: 'bg-emerald-400' },
+];
+
+const SYSTEM_ACCENT_OPTIONS: readonly {
+  value: RuneAccent;
+  label: string;
+  swatchClass: string;
+}[] = [
+  { value: 'cyan', label: 'Cyan Système', swatchClass: 'bg-sky-400' },
+  { value: 'violet', label: 'Violet Constellation', swatchClass: 'bg-purple-500' },
+  { value: 'crimson', label: 'Cramoisi Alerte', swatchClass: 'bg-rose-500' },
+  { value: 'gold', label: 'Or Mythique', swatchClass: 'bg-amber-400' },
   { value: 'emerald', label: 'Émeraude', swatchClass: 'bg-emerald-400' },
 ];
 
@@ -78,6 +99,15 @@ const VEIL_TONE_OPTIONS: readonly { value: ContrastVeilTone; label: string }[] =
     { value: 'dark', label: 'Voile sombre (texte clair)' },
   ];
 
+const THEME_VERSION_OPTIONS: readonly {
+  value: ThemeVersion;
+  label: string;
+  hint: string;
+}[] = [
+  { value: 'v1', label: 'V1 (Classique)', hint: 'Rendu épuré d’origine' },
+  { value: 'v2', label: 'V2 (Raffiné)', hint: 'Textures & détails illustrés' },
+];
+
 const PADDING_FIELDS: readonly { key: keyof PaddingConfig; label: string }[] = [
   { key: 'top', label: 'Haut' },
   { key: 'bottom', label: 'Bas' },
@@ -93,6 +123,13 @@ export function ThemeEditor({ onFocusPage }: ThemeEditorProps = {}) {
   const sheet = useActiveSheet();
   const updateSheetMeta = useSheetStore((state) => state.updateSheetMeta);
   const setTheme = useSheetStore((state) => state.setTheme);
+  const setThemeVersion = useSheetStore((state) => state.setThemeVersion);
+  const setAllSkillsCompact = useSheetStore(
+    (state) => state.setAllSkillsCompact
+  );
+  const setShowShortDescription = useSheetStore(
+    (state) => state.setShowShortDescription
+  );
   const setRuneAccent = useSheetStore((state) => state.setRuneAccent);
   const setLayoutDensity = useSheetStore((state) => state.setLayoutDensity);
   const setSheetSkillTitleFontScale = useSheetStore(
@@ -117,13 +154,48 @@ export function ThemeEditor({ onFocusPage }: ThemeEditorProps = {}) {
   );
 
   const bgInputRef = useRef<HTMLInputElement | null>(null);
+  const compactMasterRef = useRef<HTMLInputElement | null>(null);
   const [isBgDragging, setIsBgDragging] = useState(false);
   const [isBgLoading, setIsBgLoading] = useState(false);
   const [bgError, setBgError] = useState<string | null>(null);
 
   const activeThemeDef = getThemeDefinition(sheet);
   const distributed = distributeSheetByPages(sheet);
-  const activeAccent = sheet.runeAccent ?? 'violet';
+  const isProceduralTheme =
+    activeThemeDef.kind === 'procedural-grimoire' ||
+    activeThemeDef.kind === 'procedural-scroll' ||
+    activeThemeDef.kind === 'procedural-system';
+  const activeThemeVersion: ThemeVersion = sheet.themeVersion ?? 'v2';
+  const isSystemTheme = activeThemeDef.kind === 'procedural-system';
+  const activeAccent = sheet.runeAccent ?? (isSystemTheme ? 'cyan' : 'violet');
+  const accentOptions = isSystemTheme
+    ? SYSTEM_ACCENT_OPTIONS
+    : GRIMOIRE_ACCENT_OPTIONS;
+
+  let totalSkillsCount = 0;
+  let compactSkillsCount = 0;
+  for (const sec of sheet.sections) {
+    for (const sk of sec.skills) {
+      totalSkillsCount += 1;
+      if (resolveSkillCompact(sk, sheet)) {
+        compactSkillsCount += 1;
+      }
+    }
+  }
+  const allCompact =
+    totalSkillsCount > 0 && compactSkillsCount === totalSkillsCount;
+  const someCompact =
+    compactSkillsCount > 0 && compactSkillsCount < totalSkillsCount;
+  const anyCompact =
+    totalSkillsCount > 0 ? compactSkillsCount > 0 : Boolean(sheet.compactSkillMode);
+
+  useEffect(() => {
+    if (compactMasterRef.current) {
+      compactMasterRef.current.indeterminate = someCompact;
+    }
+  }, [someCompact]);
+
+  const showShortDescription = sheet.showShortDescription ?? true;
   const customConfig = sheet.customThemeConfig ?? DEFAULT_CUSTOM_THEME_CONFIG;
   const overlayOpacity = customConfig.overlayOpacity ?? 20;
   const overlayTone = customConfig.overlayTone ?? 'light';
@@ -253,23 +325,60 @@ export function ThemeEditor({ onFocusPage }: ThemeEditorProps = {}) {
           </div>
         </div>
 
-        {/* Teinte des runes (affichée uniquement si le thème actif la supporte) */}
+        {/* Sélecteur de version visuelle V1 / V2 sur les 3 thèmes procéduraux */}
+        {isProceduralTheme && (
+          <div className="space-y-1.5 pt-0.5">
+            <span className="block text-[11px] font-medium text-slate-400">
+              Style visuel
+            </span>
+            <div
+              role="group"
+              aria-label="Version visuelle du thème"
+              className="grid grid-cols-2 gap-1 rounded-md border border-slate-800 bg-slate-950/90 p-0.5"
+            >
+              {THEME_VERSION_OPTIONS.map((option) => {
+                const isSelected = activeThemeVersion === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    data-theme-version={option.value}
+                    aria-pressed={isSelected}
+                    title={option.hint}
+                    onClick={() => setThemeVersion(option.value)}
+                    className={[
+                      'rounded py-1.5 px-2 text-xs transition-colors',
+                      isSelected
+                        ? 'bg-slate-800 text-amber-200 font-semibold shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200',
+                    ].join(' ')}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Teinte des runes / accent Système */}
         {activeThemeDef.supportsRuneAccent && (
           <div className="space-y-1.5 pt-0.5">
             <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
-              <Sparkles className="w-3 h-3 text-purple-400" />
-              Teinte des runes
+              <Sparkles className="w-3 h-3 text-sky-400" />
+              {isSystemTheme ? 'Couleur d’accent Système' : 'Teinte des runes'}
             </span>
             <div className="grid grid-cols-2 gap-1.5">
-              {RUNE_OPTIONS.map((rune) => {
+              {accentOptions.map((rune) => {
                 const isSelected = activeAccent === rune.value;
                 return (
                   <button
                     key={rune.value}
                     type="button"
+                    data-accent-option={rune.value}
                     onClick={() => setRuneAccent(rune.value)}
                     className={[
-                      'flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors',
+                      'flex items-center justify-start gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors',
                       isSelected
                         ? 'border-amber-500/60 bg-slate-800 text-white font-medium'
                         : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200',
@@ -278,13 +387,76 @@ export function ThemeEditor({ onFocusPage }: ThemeEditorProps = {}) {
                     <span
                       className={`w-2.5 h-2.5 rounded-full shrink-0 ${rune.swatchClass}`}
                     />
-                    <span>{rune.label}</span>
+                    <span className="truncate">{rune.label}</span>
                   </button>
                 );
               })}
             </div>
           </div>
         )}
+
+        {/* Affichage des compétences : Mode compact maître à 3 états + Pop-up */}
+        <div className="rounded-md border border-slate-800/90 bg-slate-950/60 px-2.5 py-2.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="block text-[11px] font-medium text-slate-300">
+              Affichage des compétences
+            </span>
+            {compactSkillsCount > 0 && totalSkillsCount > 0 && (
+              <span
+                data-compact-counter="true"
+                className={[
+                  'rounded px-1.5 py-0.5 text-[10px] font-mono tabular-nums',
+                  someCompact
+                    ? 'bg-sky-500/20 text-sky-200 border border-sky-500/40'
+                    : 'bg-amber-500/15 text-amber-200 border border-amber-500/35',
+                ].join(' ')}
+              >
+                {compactSkillsCount} / {totalSkillsCount} compétences
+              </span>
+            )}
+          </div>
+
+          <label className="flex items-start gap-2 cursor-pointer text-xs text-slate-200">
+            <input
+              ref={compactMasterRef}
+              type="checkbox"
+              data-compact-mode-toggle="true"
+              data-compact-state={
+                allCompact ? 'all' : someCompact ? 'partial' : 'none'
+              }
+              checked={allCompact}
+              onChange={() => setAllSkillsCompact(!allCompact)}
+              className="mt-0.5 rounded border-slate-700 bg-slate-900 accent-amber-400 cursor-pointer"
+            />
+            <span className="leading-snug">
+              Mode compact{' '}
+              <span className="text-[11px] text-slate-400">
+                (Icône + Nom, détail en pop-up au clic)
+              </span>
+            </span>
+          </label>
+
+          <label
+            className={[
+              'flex items-start gap-2 pl-5 text-[11px] transition-opacity',
+              anyCompact
+                ? 'cursor-pointer text-slate-300'
+                : 'cursor-not-allowed text-slate-600 opacity-60',
+            ].join(' ')}
+          >
+            <input
+              type="checkbox"
+              data-short-desc-toggle="true"
+              disabled={!anyCompact}
+              checked={showShortDescription}
+              onChange={(e) => setShowShortDescription(e.target.checked)}
+              className="mt-0.5 rounded border-slate-700 bg-slate-900 accent-amber-400 cursor-pointer disabled:cursor-not-allowed"
+            />
+            <span className="leading-snug">
+              Afficher une courte description d&apos;aperçu sur la carte
+            </span>
+          </label>
+        </div>
 
         {/* Densité typographique */}
         <div className="space-y-1.5">

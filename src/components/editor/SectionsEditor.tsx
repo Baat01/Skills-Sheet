@@ -21,9 +21,10 @@ import {
   distributeSheetByPages,
   getPageLabel,
 } from '../../themes/layoutHelpers';
-import type {
-  ColumnsCount,
-  SectionOrphanAlign,
+import {
+  resolveSkillCompact,
+  type ColumnsCount,
+  type SectionOrphanAlign,
 } from '../../types/sheet';
 import type { LocalCapabilities } from '../../utils/localDiskSync';
 import { FontScaleControl } from './FontScaleControl';
@@ -43,7 +44,7 @@ export interface SectionsEditorProps {
   onFocusPage: (pageIndex: number) => void;
 }
 
-const COLUMNS_COUNT_OPTIONS: readonly ColumnsCount[] = [1, 2, 3];
+const COLUMNS_COUNT_OPTIONS: readonly ColumnsCount[] = [1, 2, 3, 4];
 
 const SECTION_ORPHAN_ALIGN_OPTIONS: readonly {
   value: SectionOrphanAlign;
@@ -80,6 +81,9 @@ export function SectionsEditor({
 
   const addSkill = useSheetStore((state) => state.addSkill);
   const updateSkill = useSheetStore((state) => state.updateSkill);
+  const toggleSkillCompact = useSheetStore(
+    (state) => state.toggleSkillCompact
+  );
   const setSkillTitleFontScale = useSheetStore(
     (state) => state.setSkillTitleFontScale
   );
@@ -476,11 +480,12 @@ export function SectionsEditor({
                           <span className="block text-[10px] font-medium text-slate-500 mb-1">
                             Colonnes internes
                           </span>
-                          <div className="grid grid-cols-3 gap-0.5 rounded border border-slate-800 bg-slate-950/90 p-0.5">
+                          <div className="grid grid-cols-4 gap-0.5 rounded border border-slate-800 bg-slate-950/90 p-0.5">
                             {COLUMNS_COUNT_OPTIONS.map((count) => (
                               <button
                                 key={count}
                                 type="button"
+                                data-section-cols={count}
                                 onClick={() =>
                                   updateSection(section.id, {
                                     columnsCount: count,
@@ -579,6 +584,10 @@ export function SectionsEditor({
                       ) : (
                         section.skills.map((skill, skillIndex) => {
                           const isFeatured = Boolean(skill.isFeatured);
+                          const isSkillCompact = resolveSkillCompact(
+                            skill,
+                            sheet
+                          );
                           const isJustSaved = recentlySavedSkillId === skill.id;
                           const isHighlighted = highlightedSkillId === skill.id;
                           return (
@@ -638,24 +647,51 @@ export function SectionsEditor({
                                   />
 
                                   <div className="flex items-center justify-between gap-1 flex-wrap">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updateSkill(section.id, skill.id, {
-                                          isFeatured: !isFeatured,
-                                        })
-                                      }
-                                      title="Compétence signature (pleine largeur)"
-                                      className={[
-                                        'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors',
-                                        isFeatured
-                                          ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-                                          : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200',
-                                      ].join(' ')}
-                                    >
-                                      <Sparkles className="w-3 h-3" />
-                                      Signature
-                                    </button>
+                                    <div className="flex items-center gap-1 flex-wrap">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateSkill(section.id, skill.id, {
+                                            isFeatured: !isFeatured,
+                                          })
+                                        }
+                                        title="Compétence signature (pleine largeur)"
+                                        className={[
+                                          'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors',
+                                          isFeatured
+                                            ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                                            : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200',
+                                        ].join(' ')}
+                                      >
+                                        <Sparkles className="w-3 h-3" />
+                                        Signature
+                                      </button>
+
+                                      <label
+                                        title="Afficher cette compétence en carte compacte avec détail en pop-up au clic"
+                                        className={[
+                                          'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer transition-colors select-none',
+                                          isSkillCompact
+                                            ? 'border-sky-500/60 bg-sky-500/20 text-sky-200'
+                                            : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200',
+                                        ].join(' ')}
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          data-skill-compact-toggle={skill.id}
+                                          checked={isSkillCompact}
+                                          onChange={(e) =>
+                                            toggleSkillCompact(
+                                              section.id,
+                                              skill.id,
+                                              e.target.checked
+                                            )
+                                          }
+                                          className="w-3 h-3 rounded border-slate-700 bg-slate-950 accent-sky-400 cursor-pointer"
+                                        />
+                                        <span>Compact (pop-up)</span>
+                                      </label>
+                                    </div>
 
                                     <div className="flex items-center">
                                       <button
@@ -755,19 +791,56 @@ export function SectionsEditor({
                                 </p>
                               )}
 
-                              {/* Description multiligne */}
-                              <textarea
-                                rows={3}
-                                value={skill.description}
-                                onChange={(e) =>
-                                  updateSkill(section.id, skill.id, {
-                                    description: e.target.value,
-                                  })
-                                }
-                                placeholder="Description de la compétence (Entrée pour un retour à la ligne)…"
-                                aria-label={`Description de ${skill.name || 'la compétence'}`}
-                                className="w-full rounded border border-slate-800 bg-slate-900/90 px-2 py-1.5 text-xs leading-relaxed text-slate-200 placeholder-slate-600 focus:border-amber-500/70 focus:outline-none resize-y"
-                              />
+                              {/* Courte description (aperçu carte en mode compact) */}
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <label className="block text-[10px] font-medium text-slate-400">
+                                    Courte description (aperçu carte)
+                                  </label>
+                                  {isSkillCompact && (
+                                    <span className="text-[9.5px] font-medium text-sky-300">
+                                      Actif en compact
+                                    </span>
+                                  )}
+                                </div>
+                                <textarea
+                                  rows={2}
+                                  data-skill-short-desc={skill.id}
+                                  value={skill.shortDescription ?? ''}
+                                  onChange={(e) =>
+                                    updateSkill(section.id, skill.id, {
+                                      shortDescription: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Ex : 2d6 dégâts de terre (optionnel, affiché en mode compact)…"
+                                  aria-label={`Courte description de ${skill.name || 'la compétence'}`}
+                                  className={[
+                                    'w-full rounded border bg-slate-900/90 px-2 py-1 text-[11px] leading-snug text-slate-200 placeholder-slate-600 focus:border-amber-500/70 focus:outline-none resize-y',
+                                    isSkillCompact
+                                      ? 'border-sky-500/40'
+                                      : 'border-slate-800',
+                                  ].join(' ')}
+                                />
+                              </div>
+
+                              {/* Description multiligne complète */}
+                              <div className="space-y-1">
+                                <label className="block text-[10px] font-medium text-slate-500">
+                                  Description complète
+                                </label>
+                                <textarea
+                                  rows={3}
+                                  value={skill.description}
+                                  onChange={(e) =>
+                                    updateSkill(section.id, skill.id, {
+                                      description: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Description complète de la compétence (Entrée pour un retour à la ligne)…"
+                                  aria-label={`Description de ${skill.name || 'la compétence'}`}
+                                  className="w-full rounded border border-slate-800 bg-slate-900/90 px-2 py-1.5 text-xs leading-relaxed text-slate-200 placeholder-slate-600 focus:border-amber-500/70 focus:outline-none resize-y"
+                                />
+                              </div>
 
                               {/* Pied de carte compétence : taille Titre & Texte + déplacement inter-sections */}
                               <div className="space-y-1.5 pt-0.5">

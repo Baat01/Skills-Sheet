@@ -7,7 +7,7 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import { ChevronLeft, ChevronRight, Mouse } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { GrimoirePageSurface } from '../../themes/GrimoireTheme';
 import {
   distributeSheetByPages,
@@ -16,6 +16,7 @@ import {
 import { getThemeDefinition } from '../../themes/registry';
 import type { CharacterSheet } from '../../types/sheet';
 import { CanvasInteractionProvider } from './CanvasInteractionContext';
+import { SkillDetailModal } from './SkillDetailModal';
 import { ThemeRenderer } from './ThemeRenderer';
 
 export interface SheetCanvasProps {
@@ -25,6 +26,7 @@ export interface SheetCanvasProps {
   activePageIndex: number;
   onChangePageIndex: (nextPageIndex: number) => void;
   readOnly?: boolean;
+  hideNavigationHud?: boolean;
   isMobileViewport?: boolean;
   onEffectiveZoomChange?: (effectiveZoom: number) => void;
   onSelectSkill?: (sectionId: string, skillId: string) => void;
@@ -33,9 +35,7 @@ export interface SheetCanvasProps {
 }
 
 const VIEWPORT_PADDING = 48;
-const WHEEL_DEBOUNCE_MS = 450;
 const PAGE_TURN_DURATION_MS = 500;
-const SWIPE_THRESHOLD_PX = 50;
 
 interface PageTurnState {
   direction: 'next' | 'prev';
@@ -51,21 +51,6 @@ interface OverlayBox {
   height: number;
 }
 
-function isEditableKeyboardTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-    return true;
-  }
-  if (target.isContentEditable) {
-    return true;
-  }
-  if (target.closest('[role="dialog"]')) {
-    return true;
-  }
-  return false;
-}
-
 export function SheetCanvas({
   sheet,
   zoom,
@@ -73,6 +58,7 @@ export function SheetCanvas({
   activePageIndex,
   onChangePageIndex,
   readOnly = false,
+  hideNavigationHud = false,
   isMobileViewport = false,
   onEffectiveZoomChange,
   onSelectSkill,
@@ -97,30 +83,49 @@ export function SheetCanvas({
     ? Math.floor(clampedPageIndex / 2)
     : clampedPageIndex;
 
+  const [detailTarget, setDetailTarget] = useState<{
+    sectionId: string;
+    skillId: string;
+  } | null>(null);
+
+  const handleOpenSkillDetail = useCallback(
+    (sectionId: string, skillId: string) => {
+      setDetailTarget({ sectionId, skillId });
+    },
+    []
+  );
+
   const interactionValue = useMemo(
     () =>
       readOnly
-        ? { readOnly: true }
-        : { readOnly: false, onSelectSkill, onSelectStats },
-    [readOnly, onSelectSkill, onSelectStats]
+        ? {
+            readOnly: true,
+            compactSkillMode: Boolean(sheet.compactSkillMode),
+            onOpenSkillDetail: handleOpenSkillDetail,
+          }
+        : {
+            readOnly: false,
+            compactSkillMode: Boolean(sheet.compactSkillMode),
+            onSelectSkill,
+            onOpenSkillDetail: handleOpenSkillDetail,
+            onSelectStats,
+          },
+    [
+      readOnly,
+      sheet.compactSkillMode,
+      handleOpenSkillDetail,
+      onSelectSkill,
+      onSelectStats,
+    ]
   );
 
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [naturalSize, setNaturalSize] = useState({ width: 1520, height: 920 });
-  const [wheelPageTurnEnabled, setWheelPageTurnEnabled] = useState<boolean>(
-    readOnly
-  );
   const [pageTurn, setPageTurn] = useState<PageTurnState | null>(null);
   const [flipBox, setFlipBox] = useState<OverlayBox | null>(null);
 
   const prevSheetIdRef = useRef<string>(sheet.id);
   const prevViewRef = useRef<number>(currentView);
-  const lastWheelTurnRef = useRef<number>(0);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    setWheelPageTurnEnabled(readOnly);
-  }, [readOnly]);
 
   // Réinitialise l'animation lors d'un changement de personnage
   useEffect(() => {
@@ -128,6 +133,7 @@ export function SheetCanvas({
       prevSheetIdRef.current = sheet.id;
       prevViewRef.current = currentView;
       setPageTurn(null);
+      setDetailTarget(null);
     }
   }, [sheet.id, currentView]);
 
@@ -216,8 +222,13 @@ export function SheetCanvas({
     naturalSize.height > 0
   ) {
     const scaleX = (viewportSize.width - VIEWPORT_PADDING) / naturalSize.width;
-    const scaleY = (viewportSize.height - VIEWPORT_PADDING) / naturalSize.height;
-    effectiveZoom = Math.max(0.35, Math.min(scaleX, scaleY, 1.25));
+    if (themeDef.kind === 'procedural-system') {
+      // Le thème Système est vertical : ajuster en largeur pour conserver un scroll vertical lisible
+      effectiveZoom = Math.max(0.45, Math.min(scaleX, 1.05));
+    } else {
+      const scaleY = (viewportSize.height - VIEWPORT_PADDING) / naturalSize.height;
+      effectiveZoom = Math.max(0.35, Math.min(scaleX, scaleY, 1.25));
+    }
   }
 
   useEffect(() => {
@@ -265,95 +276,6 @@ export function SheetCanvas({
 
   const canGoPrev = currentView > 0;
   const canGoNext = currentView < totalViews - 1;
-
-  // Navigation clavier (ArrowLeft / ArrowRight)
-  useEffect(() => {
-    if (totalViews <= 1) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (isEditableKeyboardTarget(event.target)) return;
-
-      if (event.key === 'ArrowRight' && currentView < totalViews - 1) {
-        event.preventDefault();
-        goToView(currentView + 1);
-      } else if (event.key === 'ArrowLeft' && currentView > 0) {
-        event.preventDefault();
-        goToView(currentView - 1);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentView, totalViews, goToView]);
-
-  // Molette de souris avec debounce (~450ms)
-  const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    if (totalViews <= 1) return;
-    if (Math.abs(event.deltaY) < 12 && Math.abs(event.deltaX) < 12) return;
-
-    const dominantDelta =
-      Math.abs(event.deltaX) > Math.abs(event.deltaY)
-        ? event.deltaX
-        : event.deltaY;
-
-    const viewportEl = viewportRef.current;
-    const hasVerticalOverflow = viewportEl
-      ? viewportEl.scrollHeight > viewportEl.clientHeight + 10
-      : false;
-
-    const allowInEditor = event.shiftKey || wheelPageTurnEnabled;
-    if (!readOnly && !allowInEditor) {
-      return;
-    }
-
-    if (hasVerticalOverflow && !event.shiftKey && viewportEl) {
-      const atTop = viewportEl.scrollTop <= 2;
-      const atBottom =
-        viewportEl.scrollTop + viewportEl.clientHeight >=
-        viewportEl.scrollHeight - 2;
-      if ((dominantDelta < 0 && !atTop) || (dominantDelta > 0 && !atBottom)) {
-        return;
-      }
-    }
-
-    const now = Date.now();
-    if (now - lastWheelTurnRef.current < WHEEL_DEBOUNCE_MS) {
-      return;
-    }
-
-    if (dominantDelta > 0 && canGoNext) {
-      lastWheelTurnRef.current = now;
-      goToView(currentView + 1);
-    } else if (dominantDelta < 0 && canGoPrev) {
-      lastWheelTurnRef.current = now;
-      goToView(currentView - 1);
-    }
-  };
-
-  // Swipe horizontal tactile sur mobile (seuil 50px)
-  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (totalViews <= 1 || event.touches.length !== 1) return;
-    const touch = event.touches[0];
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-  };
-
-  const handleTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (totalViews <= 1 || !touchStartRef.current) return;
-    const touch = event.changedTouches[0];
-    if (!touch) return;
-    const dx = touch.clientX - touchStartRef.current.x;
-    const dy = touch.clientY - touchStartRef.current.y;
-    touchStartRef.current = null;
-
-    if (Math.abs(dx) >= SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      if (dx < 0 && canGoNext) {
-        goToView(currentView + 1);
-      } else if (dx > 0 && canGoPrev) {
-        goToView(currentView - 1);
-      }
-    }
-  };
 
   const scaledWidth = Math.ceil(naturalSize.width * effectiveZoom);
   const scaledHeight = Math.ceil(naturalSize.height * effectiveZoom);
@@ -466,29 +388,29 @@ export function SheetCanvas({
   return (
     <div
       ref={viewportRef}
-      onWheel={handleWheel}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
       className={[
         'relative flex-1 min-h-0 overflow-auto flex flex-col',
-        isMobileViewport ? 'p-2 pb-20' : 'p-6 pb-20',
+        isMobileViewport
+          ? hideNavigationHud
+            ? 'p-2 pb-6'
+            : 'p-2 pb-20'
+          : hideNavigationHud
+            ? 'p-6 pb-8'
+            : 'p-6 pb-20',
       ].join(' ')}
       style={{
-        backgroundColor: '#090b10',
-        backgroundImage:
-          'radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px)',
-        backgroundSize: '20px 20px',
+        backgroundColor: '#070609',
       }}
     >
-      {/* Flèches latérales discrètes quand multi-pages */}
-      {totalViews > 1 && canGoPrev && (
+      {/* Flèches explicites de changement de page (masquées si HUD caché) */}
+      {!hideNavigationHud && totalViews > 1 && canGoPrev && (
         <button
           type="button"
           data-export-ignore="true"
           data-page-prev="true"
           onClick={() => goToView(currentView - 1)}
           aria-label="Page précédente"
-          title="Page précédente (←)"
+          title="Page précédente"
           className={[
             'fixed top-1/2 -translate-y-1/2 z-30 rounded-full border border-slate-700/80 bg-slate-950/80 backdrop-blur-md text-slate-200 hover:border-amber-400/70 hover:text-amber-200 shadow-2xl transition-all',
             isMobileViewport ? 'left-2 p-2' : 'left-auto ml-2 p-2.5',
@@ -508,14 +430,14 @@ export function SheetCanvas({
         </button>
       )}
 
-      {totalViews > 1 && canGoNext && (
+      {!hideNavigationHud && totalViews > 1 && canGoNext && (
         <button
           type="button"
           data-export-ignore="true"
           data-page-next="true"
           onClick={() => goToView(currentView + 1)}
           aria-label="Page suivante"
-          title="Page suivante (→)"
+          title="Page suivante"
           className={[
             'z-30 rounded-full border border-slate-700/80 bg-slate-950/80 backdrop-blur-md text-slate-200 hover:border-amber-400/70 hover:text-amber-200 shadow-2xl transition-all',
             isMobileViewport ? 'fixed right-2 top-1/2 -translate-y-1/2 p-2' : 'mr-2 p-2.5',
@@ -538,7 +460,7 @@ export function SheetCanvas({
       {/* Boîte dimensionnée à la taille réelle après zoom (overflow-hidden évite les scrollbars parasites en mode Ajuster) */}
       <div
         className={[
-          'relative m-auto shrink-0 rounded-[4px] shadow-2xl',
+          'relative m-auto shrink-0',
           isMobileViewport ? 'w-full flex justify-center' : 'overflow-hidden',
         ].join(' ')}
         style={
@@ -589,8 +511,8 @@ export function SheetCanvas({
         </div>
       </div>
 
-      {/* Barre de pagination compacte centrée en bas (exclue de l'export PNG) */}
-      {totalViews > 1 && (
+      {/* Barre de pagination explicite centrée en bas (exclue de l'export PNG et masquée si HUD caché) */}
+      {!hideNavigationHud && totalViews > 1 && (
         <nav
           data-export-ignore="true"
           data-pagination-bar="true"
@@ -679,29 +601,38 @@ export function SheetCanvas({
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
-
-          {!readOnly && !isMobileViewport && (
-            <>
-              <div className="w-px h-4 bg-slate-800 mx-0.5" aria-hidden="true" />
-              <button
-                type="button"
-                onClick={() => setWheelPageTurnEnabled((prev) => !prev)}
-                title="Activer/désactiver le tournage de page à la molette sans Shift (Shift+Molette fonctionne toujours)"
-                aria-pressed={wheelPageTurnEnabled}
-                className={[
-                  'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] transition-colors whitespace-nowrap',
-                  wheelPageTurnEnabled
-                    ? 'bg-amber-500/20 border border-amber-500/50 text-amber-200'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800',
-                ].join(' ')}
-              >
-                <Mouse className="w-3 h-3" />
-                <span>Molette</span>
-              </button>
-            </>
-          )}
         </nav>
       )}
+      {/* Modale thématisée de détail de compétence (Mode Compact) */}
+      {(() => {
+        if (!detailTarget) return null;
+        const targetSection = sheet.sections.find(
+          (s) => s.id === detailTarget.sectionId
+        );
+        const targetSkill = targetSection?.skills.find(
+          (k) => k.id === detailTarget.skillId
+        );
+        if (!targetSection || !targetSkill) return null;
+        return (
+          <SkillDetailModal
+            sheet={sheet}
+            section={targetSection}
+            skill={targetSkill}
+            readOnly={readOnly}
+            onClose={() => setDetailTarget(null)}
+            onEditInEditor={
+              !readOnly && onSelectSkill
+                ? () => {
+                    const secId = targetSection.id;
+                    const skId = targetSkill.id;
+                    setDetailTarget(null);
+                    onSelectSkill(secId, skId);
+                  }
+                : undefined
+            }
+          />
+        );
+      })()}
     </div>
   );
 }
