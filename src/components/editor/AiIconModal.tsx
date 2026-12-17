@@ -11,6 +11,9 @@ import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   Check,
+  ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
   Cloud,
   Copy,
   Cpu,
@@ -34,6 +37,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { AiProviderId, AiStylePreset, SheetTheme } from '../../types/sheet';
@@ -50,6 +54,7 @@ import {
   fetchDevLocalCapabilities,
   fetchDevLocalEnv,
   resetAiUsageCounter,
+  saveDevAiIconToHistory,
   saveDevLocalEnv,
   type AiIconHistoryItem,
   type AiUsageSummary,
@@ -60,6 +65,7 @@ import {
   getWebAiUsageSummary,
   listWebAiIcons,
   resetWebAiUsage,
+  saveWebAiIcon,
 } from '../../utils/aiWebStorage';
 import {
   CLOUDFLARE_WORKER_PROXY_SNIPPET,
@@ -88,6 +94,7 @@ import type {
   LocalCapabilities,
   ProviderCapabilityStatus,
 } from '../../utils/localDiskSync';
+import { buildManualRpgIconPrompt } from '../../utils/promptBuilder';
 import {
   getSkillIconFrameInnerStyle,
   getSkillIconFrameOuterStyle,
@@ -119,22 +126,25 @@ const STYLE_PRESET_OPTIONS: readonly {
   label: string;
   subtitle: string;
 }[] = [
-  {
-    value: 'dark-fantasy',
-    label: 'Grimoire Dark Fantasy',
-    subtitle: 'Peinture digitale RPG, éclairage dramatique',
-  },
-  {
-    value: 'shinobi-ink',
-    label: 'Parchemin Shinobi',
-    subtitle: 'Illustration stylisée encre & lavis, couleurs franches',
-  },
-  {
-    value: 'custom',
-    label: 'Libre',
-    subtitle: 'Suit vos instructions artistiques',
-  },
-];
+    {
+      value: 'dark-fantasy',
+      label: 'Grimoire Dark Fantasy',
+      subtitle: 'Peinture digitale RPG, éclairage dramatique',
+    },
+    {
+      value: 'shinobi-ink',
+      label: 'Parchemin Shinobi',
+      subtitle: 'Illustration stylisée encre & lavis, couleurs franches',
+    },
+    {
+      value: 'custom',
+      label: 'Libre',
+      subtitle: 'Suit vos instructions artistiques',
+    },
+  ];
+
+const GEMINI_WEB_URL = 'https://gemini.google.com/app';
+const GEMINI_WEB_MODEL_LABEL = 'Gemini Web (Nano Banana)';
 
 const PROVIDER_DISPLAY_META: Record<
   AiProviderId,
@@ -145,6 +155,12 @@ const PROVIDER_DISPLAY_META: Record<
     supportsReferences: 'native' | 'img2img' | 'none';
   }
 > = {
+  'gemini-web': {
+    label: 'Gemini Web (AI Plus / Gratuit)',
+    shortLabel: 'Gemini Web (AI Plus / Gratuit)',
+    kind: 'cloud',
+    supportsReferences: 'native',
+  },
   cloudflare: {
     label: 'Cloudflare (FLUX.2 Gratuit)',
     shortLabel: 'Cloudflare (FLUX.2 Gratuit)',
@@ -189,25 +205,25 @@ const CLOUDFLARE_MODEL_OPTIONS: readonly {
   hint: string;
   supportsReferences: boolean;
 }[] = [
-  {
-    id: '@cf/black-forest-labs/flux-2-klein-9b',
-    label: 'FLUX.2 Klein 9B',
-    hint: 'Meilleure qualité · Réf.',
-    supportsReferences: true,
-  },
-  {
-    id: '@cf/black-forest-labs/flux-2-klein-4b',
-    label: 'FLUX.2 Klein 4B',
-    hint: 'Économe · Réf.',
-    supportsReferences: true,
-  },
-  {
-    id: '@cf/black-forest-labs/flux-1-schnell',
-    label: 'FLUX.1 Schnell',
-    hint: 'Très léger · Texte seul',
-    supportsReferences: false,
-  },
-];
+    {
+      id: '@cf/black-forest-labs/flux-2-klein-9b',
+      label: 'FLUX.2 Klein 9B',
+      hint: 'Meilleure qualité · Réf.',
+      supportsReferences: true,
+    },
+    {
+      id: '@cf/black-forest-labs/flux-2-klein-4b',
+      label: 'FLUX.2 Klein 4B',
+      hint: 'Économe · Réf.',
+      supportsReferences: true,
+    },
+    {
+      id: '@cf/black-forest-labs/flux-1-schnell',
+      label: 'FLUX.1 Schnell',
+      hint: 'Très léger · Texte seul',
+      supportsReferences: false,
+    },
+  ];
 
 const CLOUD_PROVIDER_IDS: readonly AiProviderId[] = [
   'cloudflare',
@@ -246,6 +262,46 @@ function getShortModelLabel(model: string): string {
   return parts[parts.length - 1] || model;
 }
 
+function extractClipboardImageOnly(
+  clipboardData: DataTransfer | null
+): File | null {
+  if (!clipboardData) return null;
+  if (clipboardData.items && clipboardData.items.length > 0) {
+    for (let i = 0; i < clipboardData.items.length; i += 1) {
+      const item = clipboardData.items[i];
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) return file;
+      }
+    }
+  }
+  if (clipboardData.files && clipboardData.files.length > 0) {
+    for (let i = 0; i < clipboardData.files.length; i += 1) {
+      const file = clipboardData.files[i];
+      if (file && file.type.startsWith('image/')) {
+        return file;
+      }
+    }
+  }
+  return null;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Impossible de lire l'image collée ou sélectionnée."));
+      }
+    };
+    reader.onerror = () =>
+      reject(new Error("Erreur lors de la lecture du fichier image."));
+    reader.readAsDataURL(file);
+  });
+}
+
 function getProviderBadgeText(status: ProviderCapabilityStatus | undefined): {
   label: string;
   dotClass: string;
@@ -259,20 +315,28 @@ function getProviderBadgeText(status: ProviderCapabilityStatus | undefined): {
     };
   }
 
+  if (status.id === 'gemini-web') {
+    return {
+      label: 'Zéro clé API • 100 % Web',
+      dotClass: 'bg-emerald-400',
+      textClass: 'text-emerald-300',
+    };
+  }
+
   if (status.kind === 'cloud') {
     return status.ready
       ? {
-          label: 'Prêt',
-          dotClass: 'bg-emerald-400',
-          textClass: 'text-emerald-300',
-        }
+        label: 'Prêt',
+        dotClass: 'bg-emerald-400',
+        textClass: 'text-emerald-300',
+      }
       : {
-          label: status.detail?.includes('CORS')
-            ? 'Proxy CORS'
-            : 'Non configuré',
-          dotClass: 'bg-amber-400',
-          textClass: 'text-amber-300',
-        };
+        label: status.detail?.includes('CORS')
+          ? 'Proxy CORS'
+          : 'Non configuré',
+        dotClass: 'bg-amber-400',
+        textClass: 'text-amber-300',
+      };
   }
 
   if (status.id === 'openai-compatible' && status.ready) {
@@ -418,6 +482,14 @@ export function AiIconModal({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
+  // Mode Gemini Web (Sans clé API)
+  const [manualPromptOverride, setManualPromptOverride] = useState<string | null>(
+    null
+  );
+  const [isPromptPreviewOpen, setIsPromptPreviewOpen] = useState(true);
+  const [isGeminiDropDragging, setIsGeminiDropDragging] = useState(false);
+  const [isArchivingManual, setIsArchivingManual] = useState(false);
+
   // Onglet Historique
   const [historyItems, setHistoryItems] = useState<AiIconHistoryItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
@@ -425,8 +497,13 @@ export function AiIconModal({
   const [historySearch, setHistorySearch] = useState('');
   const [busyHistoryId, setBusyHistoryId] = useState<string | null>(null);
 
+  const refDropZoneRef = useRef<HTMLDivElement | null>(null);
   const refInputRef = useRef<HTMLInputElement | null>(null);
+  const geminiFileInputRef = useRef<HTMLInputElement | null>(null);
   const envFileInputRef = useRef<HTMLInputElement | null>(null);
+  const ingestGeminiWebLatestRef = useRef<(file: File) => Promise<void>>(
+    async () => {}
+  );
 
   const refreshBrowserState = async (
     cfg: AiClientConfig,
@@ -460,6 +537,10 @@ export function AiIconModal({
     setConnTestResult(null);
     setGeneratedImageUrl(null);
     setGeneratedMeta(null);
+    setManualPromptOverride(null);
+    setIsPromptPreviewOpen(true);
+    setIsGeminiDropDragging(false);
+    setIsArchivingManual(false);
     setIsCalibratingCf(false);
     setHistoryScope('all');
     setHistorySearch('');
@@ -596,14 +677,66 @@ export function AiIconModal({
     normalizedCurrentSkillName,
   ]);
 
+  const autoManualPrompt = useMemo(
+    () =>
+      buildManualRpgIconPrompt({
+        skillName,
+        rawText,
+        instructions,
+        stylePreset,
+        hasReferenceImages: references.length > 0,
+      }),
+    [skillName, rawText, instructions, stylePreset, references.length]
+  );
+  const effectiveManualPrompt = manualPromptOverride ?? autoManualPrompt;
+
+  useEffect(() => {
+    if (
+      !isOpen ||
+      activeTab !== 'generate' ||
+      selectedProvider !== 'gemini-web'
+    ) {
+      return;
+    }
+
+    const handleGlobalPaste = (event: globalThis.ClipboardEvent) => {
+      if (
+        refDropZoneRef.current &&
+        event.target instanceof Node &&
+        refDropZoneRef.current.contains(event.target)
+      ) {
+        return;
+      }
+
+      const imageFile = extractClipboardImageOnly(event.clipboardData);
+      if (!imageFile) {
+        return;
+      }
+
+      event.preventDefault();
+      void ingestGeminiWebLatestRef.current(imageFile);
+    };
+
+    window.addEventListener('paste', handleGlobalPaste);
+    return () => window.removeEventListener('paste', handleGlobalPaste);
+  }, [isOpen, activeTab, selectedProvider]);
+
   if (!isOpen) {
     return null;
   }
 
   const activeProviderStatus = providerStatusMap.get(selectedProvider);
   const activeProviderMeta = PROVIDER_DISPLAY_META[selectedProvider];
-  const activeBadge = getProviderBadgeText(activeProviderStatus);
-  const isSelectedProviderReady = Boolean(activeProviderStatus?.ready);
+  const activeBadge =
+    selectedProvider === 'gemini-web'
+      ? {
+          label: 'Zéro clé API • 100 % Web',
+          dotClass: 'bg-emerald-400',
+          textClass: 'text-emerald-300',
+        }
+      : getProviderBadgeText(activeProviderStatus);
+  const isSelectedProviderReady =
+    selectedProvider === 'gemini-web' || Boolean(activeProviderStatus?.ready);
 
   const effectiveSupportsReferences: 'native' | 'img2img' | 'none' =
     selectedProvider === 'cloudflare'
@@ -799,17 +932,104 @@ export function AiIconModal({
     }
   };
 
-  const copySnippet = async (key: string, text: string) => {
+  const copySnippet = async (key: string, text: string): Promise<boolean> => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const helper = document.createElement('textarea');
+        helper.value = text;
+        helper.setAttribute('readonly', '');
+        helper.style.position = 'fixed';
+        helper.style.opacity = '0';
+        document.body.appendChild(helper);
+        helper.select();
+        document.execCommand('copy');
+        document.body.removeChild(helper);
+      }
       setCopiedKey(key);
       window.setTimeout(() => {
         setCopiedKey((curr) => (curr === key ? null : curr));
-      }, 1800);
+      }, 2200);
+      return true;
     } catch {
       setErrorMessage('Impossible de copier dans le presse-papiers.');
+      return false;
     }
   };
+
+  const handleCopyGeminiPrompt = async (openGeminiTab: boolean) => {
+    setErrorMessage(null);
+    const copied = await copySnippet('gemini-web-prompt', effectiveManualPrompt);
+    if (copied) {
+      setStatusNote(
+        openGeminiTab
+          ? 'Prompt copié ! Collez-le dans Gemini puis copiez l’image générée (Ctrl+V ici au retour).'
+          : 'Prompt copié dans le presse-papiers !'
+      );
+    }
+    if (openGeminiTab) {
+      window.open(GEMINI_WEB_URL, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const ingestGeminiWebImageFile = async (file: File) => {
+    if (!file || !file.type.startsWith('image/')) {
+      setErrorMessage(
+        'Le fichier collé ou déposé n’est pas une image valide (PNG, JPG, WebP…).'
+      );
+      return;
+    }
+
+    setErrorMessage(null);
+    setStatusNote(null);
+    setIsArchivingManual(true);
+
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setGeneratedImageUrl(dataUrl);
+      setGeneratedMeta(GEMINI_WEB_MODEL_LABEL);
+
+      const resolvedSkillName =
+        skillName.trim() ||
+        rawText.split('\n')[0]?.trim() ||
+        'Icône Gemini Web';
+
+      const archiveInput = {
+        imageDataUrl: dataUrl,
+        skillId,
+        skillName: resolvedSkillName,
+        prompt: effectiveManualPrompt,
+        provider: 'gemini-web' as const,
+        model: GEMINI_WEB_MODEL_LABEL,
+      };
+
+      const savedItem = isDevRelayActive
+        ? await saveDevAiIconToHistory(archiveInput)
+        : await saveWebAiIcon(archiveInput);
+
+      if (savedItem) {
+        setHistoryItems((prev) => [
+          savedItem,
+          ...prev.filter((item) => item.id !== savedItem.id),
+        ]);
+      }
+
+      setStatusNote(
+        'Image collée depuis Gemini Web et ajoutée à l’historique !'
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Impossible de charger l'image depuis Gemini Web."
+      );
+    } finally {
+      setIsArchivingManual(false);
+    }
+  };
+
+  ingestGeminiWebLatestRef.current = ingestGeminiWebImageFile;
 
   const addReferenceFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -1049,10 +1269,10 @@ export function AiIconModal({
       const updated = isDevRelayActive
         ? await resetAiUsageCounter(provider, neuronsUsed)
         : resetWebAiUsage(
-            provider,
-            neuronsUsed,
-            clientConfig.cloudflareAccountId
-          );
+          provider,
+          neuronsUsed,
+          clientConfig.cloudflareAccountId
+        );
       if (updated) {
         setUsage(updated);
         setCfUsedInput(String(updated.cloudflare.neuronsUsed));
@@ -1105,6 +1325,34 @@ export function AiIconModal({
   };
 
   const renderUsageBanner = () => {
+    if (selectedProvider === 'gemini-web') {
+      return (
+        <div
+          data-usage-banner="gemini-web"
+          className="rounded-lg border border-emerald-500/35 bg-emerald-950/25 px-3 py-2 flex items-center justify-between gap-2 flex-wrap"
+        >
+          <div className="flex items-center gap-2 text-xs text-emerald-100 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              Zéro clé API • 100 % Web
+            </span>
+            <span className="text-[11px] text-emerald-200/90">
+              Abonnement Gemini (Gratuit / AI Plus · Nano Banana 2 / Pro) — aucun appel API
+            </span>
+          </div>
+          <a
+            href={GEMINI_WEB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[10.5px] text-emerald-300 hover:text-emerald-200 underline-offset-2 hover:underline shrink-0"
+          >
+            <span>gemini.google.com</span>
+            <ExternalLink className="w-2.5 h-2.5" />
+          </a>
+        </div>
+      );
+    }
+
     if (activeProviderMeta.kind === 'local') {
       return (
         <div
@@ -1493,6 +1741,52 @@ export function AiIconModal({
                 </div>
 
                 <div className="space-y-2">
+                  {/* Option sans clé API : Gemini Web (AI Plus / Gratuit) */}
+                  <div className="space-y-1.5 rounded-lg border border-emerald-500/30 bg-emerald-950/15 p-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                        <ClipboardPaste className="w-3 h-3 text-emerald-400" />
+                        Sans clé API (Abonnement Web personnel)
+                      </span>
+                      <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[9.5px] font-semibold text-emerald-200">
+                        Zéro clé API • 100 % Web
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      data-provider-id="gemini-web"
+                      onClick={() => {
+                        setSelectedProvider('gemini-web');
+                        setErrorMessage(null);
+                        setIsCalibratingCf(false);
+                      }}
+                      className={[
+                        'w-full text-left rounded-md border px-2.5 py-2 transition-colors',
+                        selectedProvider === 'gemini-web'
+                          ? 'border-emerald-400/80 bg-emerald-500/15 text-emerald-50'
+                          : 'border-slate-800 bg-slate-950/75 text-slate-300 hover:border-emerald-500/45 hover:bg-slate-900',
+                      ].join(' ')}
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold">
+                            Gemini Web (AI Plus / Gratuit)
+                          </span>
+                          <span className="rounded border border-emerald-500/40 bg-emerald-950/60 px-1.5 py-0.5 text-[9.5px] font-medium text-emerald-300">
+                            Nano Banana 2 / Pro
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[10px] text-emerald-300">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                          Prêt sans configuration
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[10.5px] text-slate-400">
+                        Copier le prompt optimisé → Générer sur gemini.google.com → Coller l&apos;image directement (Ctrl+V)
+                      </p>
+                    </button>
+                  </div>
+
                   {/* Groupe Cloud */}
                   <div className="space-y-1.5 rounded-lg border border-slate-800/80 bg-slate-950/50 p-2">
                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -1784,24 +2078,29 @@ export function AiIconModal({
                   <span
                     className={[
                       'rounded-full border px-2 py-0.5 text-[10px] font-medium',
-                      effectiveSupportsReferences === 'native'
-                        ? 'border-sky-500/35 bg-sky-950/40 text-sky-200'
-                        : effectiveSupportsReferences === 'img2img'
-                          ? 'border-purple-500/40 bg-purple-950/40 text-purple-200'
-                          : 'border-slate-700 bg-slate-900 text-slate-400',
+                      selectedProvider === 'gemini-web'
+                        ? 'border-emerald-500/35 bg-emerald-950/40 text-emerald-200'
+                        : effectiveSupportsReferences === 'native'
+                          ? 'border-sky-500/35 bg-sky-950/40 text-sky-200'
+                          : effectiveSupportsReferences === 'img2img'
+                            ? 'border-purple-500/40 bg-purple-950/40 text-purple-200'
+                            : 'border-slate-700 bg-slate-900 text-slate-400',
                     ].join(' ')}
                   >
-                    {effectiveSupportsReferences === 'native'
-                      ? `Multimodal natif jusqu'à ${MAX_REFERENCE_IMAGES} réf. (${references.length}/${MAX_REFERENCE_IMAGES} · ≤768px)`
-                      : effectiveSupportsReferences === 'img2img'
-                        ? 'Mode img2img Forge/A1111 (1ʳᵉ ref · denoising 0.65)'
-                        : selectedProvider === 'cloudflare'
-                          ? 'Texte seul (références ignorées pour FLUX.1 Schnell)'
-                          : 'Texte seul (références ignorées sur ce moteur)'}
+                    {selectedProvider === 'gemini-web'
+                      ? `À joindre manuellement dans Gemini (${references.length}/${MAX_REFERENCE_IMAGES})`
+                      : effectiveSupportsReferences === 'native'
+                        ? `Multimodal natif jusqu'à ${MAX_REFERENCE_IMAGES} réf. (${references.length}/${MAX_REFERENCE_IMAGES} · ≤768px)`
+                        : effectiveSupportsReferences === 'img2img'
+                          ? 'Mode img2img Forge/A1111 (1ʳᵉ ref · denoising 0.65)'
+                          : selectedProvider === 'cloudflare'
+                            ? 'Texte seul (références ignorées pour FLUX.1 Schnell)'
+                            : 'Texte seul (références ignorées sur ce moteur)'}
                   </span>
                 </div>
 
                 <div
+                  ref={refDropZoneRef}
                   role="button"
                   tabIndex={0}
                   aria-label="Zone d'images de référence IA — cliquer, glisser-déposer ou coller Ctrl+V"
@@ -1904,12 +2203,195 @@ export function AiIconModal({
                   />
                 </div>
 
+                {selectedProvider === 'gemini-web' && references.length > 0 && (
+                  <p className="text-[10.5px] text-emerald-300/90">
+                    Rappel : pensez à glisser ou joindre également vos images de référence dans Gemini si besoin.
+                  </p>
+                )}
+
                 {refError && (
                   <p role="alert" className="text-[11px] text-rose-400">
                     {refError}
                   </p>
                 )}
               </div>
+
+              {/* Flux manuel Gemini Web (Prompt optimisé + Copier/Ouvrir + Réception Ctrl+V) */}
+              {selectedProvider === 'gemini-web' && (
+                <div className="space-y-3 rounded-lg border border-emerald-500/30 bg-slate-950/80 p-3">
+                  {/* Aperçu repliable/éditable du prompt */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setIsPromptPreviewOpen((prev) => !prev)
+                        }
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-200 hover:text-emerald-100 transition-colors"
+                      >
+                        {isPromptPreviewOpen ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                        <span>Aperçu du prompt optimisé (éditable)</span>
+                      </button>
+
+                      {manualPromptOverride !== null && (
+                        <button
+                          type="button"
+                          onClick={() => setManualPromptOverride(null)}
+                          className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300 hover:border-emerald-500/50 hover:text-emerald-200 transition-colors"
+                        >
+                          <RotateCcw className="w-2.5 h-2.5" />
+                          <span>Réinitialiser le prompt</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {isPromptPreviewOpen && (
+                      <textarea
+                        data-gemini-web-prompt="true"
+                        aria-label="Prompt optimisé pour Gemini Web"
+                        rows={6}
+                        value={effectiveManualPrompt}
+                        onChange={(e) =>
+                          setManualPromptOverride(e.target.value)
+                        }
+                        className="w-full rounded-md border border-slate-800 bg-slate-950 px-2.5 py-2 text-[11px] font-mono leading-relaxed text-slate-200 focus:border-emerald-500/70 focus:outline-none resize-y"
+                      />
+                    )}
+                  </div>
+
+                  {/* Deux boutons principaux côte à côte */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyGeminiPrompt(true)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-emerald-500/60 bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/30 hover:border-emerald-400 transition-colors"
+                    >
+                      {copiedKey === 'gemini-web-prompt' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-300" />
+                          <span>Prompt copié ! Ouverture…</span>
+                        </>
+                      ) : (
+                        <>
+                          <ExternalLink className="w-3.5 h-3.5 text-emerald-300" />
+                          <span>Copier le prompt &amp; Ouvrir Gemini</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyGeminiPrompt(false)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-200 transition-colors"
+                    >
+                      {copiedKey === 'gemini-web-prompt' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Prompt copié !</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-slate-400" />
+                          <span>Copier le prompt seul</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Zone de réception Ctrl+V / Glisser-déposer / Clic */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    data-gemini-web-paste-zone="true"
+                    aria-label="Zone de réception Gemini Web — collez Ctrl+V, glissez-déposez ou cliquez pour importer l'image générée"
+                    onClick={() => geminiFileInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        geminiFileInputRef.current?.click();
+                      }
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsGeminiDropDragging(true);
+                    }}
+                    onDragLeave={() => setIsGeminiDropDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIsGeminiDropDragging(false);
+                      const file =
+                        extractClipboardImageOnly(e.dataTransfer) ??
+                        e.dataTransfer.files?.[0] ??
+                        null;
+                      if (file) {
+                        void ingestGeminiWebImageFile(file);
+                      }
+                    }}
+                    className={[
+                      'rounded-lg border-2 border-dashed p-3.5 cursor-pointer transition-colors outline-none',
+                      'focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400/50',
+                      isGeminiDropDragging
+                        ? 'border-emerald-400 bg-emerald-500/15'
+                        : 'border-emerald-500/40 bg-emerald-950/20 hover:border-emerald-400/70 hover:bg-emerald-950/30',
+                    ].join(' ')}
+                  >
+                    <div className="flex flex-col items-center text-center gap-2">
+                      <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-100">
+                        {isArchivingManual ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-emerald-300" />
+                        ) : (
+                          <ClipboardPaste className="w-4 h-4 text-emerald-300" />
+                        )}
+                        <span>
+                          Collez votre image générée ici (
+                          <kbd className="rounded bg-slate-800 border border-slate-700 px-1.5 py-0.5 text-[10.5px] font-mono text-emerald-200">
+                            Ctrl+V
+                          </kbd>{' '}
+                          n&apos;importe où dans la fenêtre)
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10.5px] text-slate-300">
+                        <span>
+                          <strong className="text-emerald-300">1.</strong> Copiez &amp; générez dans Gemini (menu ⋮ → Refaire avec Pro si besoin)
+                        </span>
+                        <span>
+                          <strong className="text-emerald-300">2.</strong> Clic droit → Copier l&apos;image
+                        </span>
+                        <span>
+                          <strong className="text-emerald-300">3.</strong> Revenez ici et faites Ctrl+V
+                        </span>
+                      </div>
+
+                      <div className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
+                        <Upload className="w-3 h-3" />
+                        <span>
+                          Ou glissez-déposez / cliquez pour sélectionner un fichier image
+                        </span>
+                      </div>
+                    </div>
+
+                    <input
+                      ref={geminiFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) {
+                          void ingestGeminiWebImageFile(file);
+                        }
+                      }}
+                      className="hidden"
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Aperçu généré */}
               {generatedImageUrl && (
@@ -2105,7 +2587,9 @@ export function AiIconModal({
                               title={`${providerLabel} · ${item.model}`}
                             >
                               {formatHistoryDate(item.createdAt)} ·{' '}
-                              {providerLabel.split(' ')[0]}
+                              {item.provider === 'gemini-web'
+                                ? 'Gemini Web'
+                                : providerLabel.split(' ')[0]}
                             </p>
                           </div>
 
@@ -2328,6 +2812,9 @@ export function AiIconModal({
                       }
                       className="ml-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-xs text-amber-200 focus:border-amber-500 focus:outline-none"
                     >
+                      <option value="gemini-web">
+                        Gemini Web (AI Plus / Gratuit · Sans clé API)
+                      </option>
                       <option value="cloudflare">
                         Cloudflare (FLUX.2 Gratuit)
                       </option>
@@ -2833,26 +3320,28 @@ export function AiIconModal({
 
           {activeTab === 'generate' && (
             <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => void handleGenerate()}
-                disabled={isGenerating || isApplying}
-                className="inline-flex items-center gap-1.5 rounded-md border border-purple-500/50 bg-purple-500/20 px-3.5 py-1.5 text-xs font-semibold text-purple-100 hover:bg-purple-500/30 hover:border-purple-400 disabled:opacity-60 transition-colors"
-              >
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Génération en cours…</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5 text-purple-300" />
-                    <span>
-                      {generatedImageUrl ? 'Régénérer' : "Générer l'icône"}
-                    </span>
-                  </>
-                )}
-              </button>
+              {selectedProvider !== 'gemini-web' && (
+                <button
+                  type="button"
+                  onClick={() => void handleGenerate()}
+                  disabled={isGenerating || isApplying}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-purple-500/50 bg-purple-500/20 px-3.5 py-1.5 text-xs font-semibold text-purple-100 hover:bg-purple-500/30 hover:border-purple-400 disabled:opacity-60 transition-colors"
+                >
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Génération en cours…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5 text-purple-300" />
+                      <span>
+                        {generatedImageUrl ? 'Régénérer' : "Générer l'icône"}
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
 
               {generatedImageUrl && (
                 <>

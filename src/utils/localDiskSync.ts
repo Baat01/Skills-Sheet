@@ -55,6 +55,7 @@ export type GenerateIconResponse =
   | { ok: false; error: string; code?: string; provider?: string };
 
 const KNOWN_PROVIDERS: readonly AiProviderId[] = [
+  'gemini-web',
   'cloudflare',
   'gemini',
   'openai',

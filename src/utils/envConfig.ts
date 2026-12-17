@@ -78,6 +78,7 @@ const STORAGE_MODE_KEY = 'jdr-ai-config-storage-mode-v1';
 const STORAGE_DATA_KEY = 'jdr-ai-config-data-v1';
 
 const VALID_PROVIDERS: readonly AiProviderId[] = [
+  'gemini-web',
   'cloudflare',
   'gemini',
   'openai',

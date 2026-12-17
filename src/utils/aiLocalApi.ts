@@ -71,6 +71,7 @@ export type DevGenerateIconResponse =
   | { ok: false; error: string; code?: string; provider?: string };
 
 const KNOWN_DEV_PROVIDERS: readonly AiProviderId[] = [
+  'gemini-web',
   'cloudflare',
   'gemini',
   'openai',
@@ -212,6 +213,36 @@ export async function deleteAiIconHistory(id: string): Promise<boolean> {
     return Boolean(data?.ok);
   } catch {
     return false;
+  }
+}
+
+export async function saveDevAiIconToHistory(input: {
+  imageDataUrl: string;
+  skillId?: string;
+  skillName: string;
+  prompt: string;
+  provider: AiProviderId;
+  model: string;
+}): Promise<AiIconHistoryItem | null> {
+  if (!import.meta.env.DEV) return null;
+
+  try {
+    const response = await fetch('/api/ai-icons', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) return null;
+    const data = (await response.json().catch(() => null)) as {
+      ok?: boolean;
+      item?: AiIconHistoryItem;
+    } | null;
+    return data?.ok && data.item ? data.item : null;
+  } catch {
+    return null;
   }
 }
 

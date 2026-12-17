@@ -10,6 +10,7 @@ import {
   type AiClientConfig,
 } from './envConfig';
 import type { ProviderCapabilityStatus } from './localDiskSync';
+import { buildApiRpgIconPrompt } from './promptBuilder';
 
 const DEFAULT_SD_NEGATIVE_PROMPT =
   'text, letters, words, typography, numbers, digits, watermark, signature, logo, frame, border, bezel, ornamental border, UI overlay, blurry, out of focus, lowres, jpeg artifacts, cropped, deformed, bad anatomy';
@@ -65,47 +66,6 @@ function detectBase64Mime(base64: string): string {
   return 'image/jpeg';
 }
 
-function buildBrowserRpgPrompt(input: {
-  skillName: string;
-  rawText: string;
-  instructions: string;
-  stylePreset: AiStylePreset;
-  referenceCount: number;
-}): string {
-  const styleDirection =
-    input.stylePreset === 'shinobi-ink'
-      ? 'Visual style: stylized anime / shinobi RPG ability icon, crisp expressive sumi-e ink brush strokes with vibrant elemental washes, bold colors, clean dynamic focal silhouette on an atmospheric background.'
-      : input.stylePreset === 'dark-fantasy'
-        ? 'Visual style: rich dark-fantasy RPG ability icon digital painting, dramatic chiaroscuro rim lighting, luminous arcane or elemental effects against a deep dark atmospheric background.'
-        : 'Visual style: follow the user art direction closely while maintaining crisp tabletop RPG ability icon readability.';
-
-  const lines: string[] = [
-    'Generate a single square 1:1 RPG ability/skill icon artwork.',
-    'Composition requirements:',
-    '- Centered, bold, immediately recognizable iconic motif with strong contrast and clear silhouette.',
-    '- Designed to remain crisp and legible even when scaled down to 56x56 pixels.',
-    '- Full-bleed edge-to-edge artwork filling the entire square canvas.',
-    '- STRICT PROHIBITIONS: NO text, NO letters, NO numbers, NO UI badges, NO watermarks, and ABSOLUTELY NO border, bezel, or ornamental frame around the edges.',
-    styleDirection,
-  ];
-
-  if (input.skillName.trim()) {
-    lines.push(`Skill name: ${input.skillName.trim()}`);
-  }
-  if (input.rawText.trim()) {
-    lines.push(`Skill concept / lore:\n${input.rawText.trim()}`);
-  }
-  if (input.instructions.trim()) {
-    lines.push(`Additional artistic instructions:\n${input.instructions.trim()}`);
-  }
-  if (input.referenceCount > 0) {
-    lines.push(
-      `Use the ${input.referenceCount} attached reference image(s) as visual inspiration for motif, palette, or appearance, adapted into a clean borderless square RPG skill icon.`
-    );
-  }
-  return lines.join('\n\n');
-}
-
 function buildBrowserDiffusionPrompt(input: {
   skillName: string;
   rawText: string;
@@ -151,6 +111,17 @@ export async function probeBrowserCapabilities(
   config: AiClientConfig,
   options?: { pingLocal?: boolean }
 ): Promise<ProviderCapabilityStatus[]> {
+  const geminiWebStatus: ProviderCapabilityStatus = {
+    id: 'gemini-web',
+    kind: 'cloud',
+    label: 'Gemini Web (AI Plus / Gratuit)',
+    configured: true,
+    ready: true,
+    model: 'Gemini Web (Nano Banana)',
+    supportsReferences: 'native',
+    detail: 'Zéro clé API • 100 % Web (Copier le prompt → Coller l’image Ctrl+V)',
+  };
+
   const cfModel =
     config.cloudflareImageModel.trim() || '@cf/black-forest-labs/flux-2-klein-9b';
   const cfHasCreds = Boolean(
@@ -316,6 +287,7 @@ export async function probeBrowserCapabilities(
   }
 
   return [
+    geminiWebStatus,
     cloudflareStatus,
     geminiStatus,
     openaiStatus,
@@ -337,6 +309,14 @@ export async function testProviderConnection(
   config: AiClientConfig,
   isDevRelayActive: boolean
 ): Promise<ConnectionTestResult> {
+  if (provider === 'gemini-web') {
+    return {
+      ok: true,
+      message:
+        'Mode Gemini Web prêt : aucune clé API ni connexion serveur requise.',
+    };
+  }
+
   if (provider === 'gemini') {
     const apiKey = config.geminiApiKey.trim();
     const model = config.geminiImageModel.trim() || 'gemini-2.5-flash-image';
@@ -779,7 +759,7 @@ async function generateDirectCloudflareProxy(
 
   try {
     if (isFlux2) {
-      promptUsed = buildBrowserRpgPrompt({
+      promptUsed = buildApiRpgIconPrompt({
         ...promptInput,
         referenceCount: refs.length,
       });
@@ -1216,6 +1196,15 @@ export interface HybridGenerateParams extends DevGenerateIconRequest {
 export async function generateSkillIconHybrid(
   params: HybridGenerateParams
 ): Promise<DevGenerateIconResponse> {
+  if (params.provider === 'gemini-web') {
+    return {
+      ok: false,
+      provider: 'gemini-web',
+      error:
+        'Le mode Gemini Web ne fait aucun appel API : copiez le prompt, générez sur gemini.google.com puis collez l’image (Ctrl+V).',
+    };
+  }
+
   if (params.useDevRelay) {
     return generateDevAiIcon({
       provider: params.provider,
@@ -1254,7 +1243,7 @@ export async function generateSkillIconHybrid(
     let rateLimitRemaining: string | undefined;
 
     if (params.provider === 'gemini') {
-      promptUsed = buildBrowserRpgPrompt({
+      promptUsed = buildApiRpgIconPrompt({
         skillName: params.skillName,
         rawText: params.rawText,
         instructions: params.instructions,
@@ -1266,7 +1255,7 @@ export async function generateSkillIconHybrid(
       model = res.model;
       rateLimitRemaining = res.rateLimitRemaining;
     } else if (params.provider === 'openai') {
-      promptUsed = buildBrowserRpgPrompt({
+      promptUsed = buildApiRpgIconPrompt({
         skillName: params.skillName,
         rawText: params.rawText,
         instructions: params.instructions,

@@ -20,6 +20,7 @@ const CLOUDFLARE_DAILY_NEURONS_LIMIT = 10_000;
 const DEFAULT_CLOUDFLARE_MODEL = '@cf/black-forest-labs/flux-2-klein-9b';
 
 type LocalAiProvider =
+  | 'gemini-web'
   | 'cloudflare'
   | 'gemini'
   | 'openai'
@@ -77,6 +78,7 @@ interface AllAiConfigs {
 }
 
 const VALID_AI_PROVIDERS: readonly LocalAiProvider[] = [
+  'gemini-web',
   'cloudflare',
   'gemini',
   'openai',
@@ -382,6 +384,17 @@ async function detectAllCapabilities(
 }> {
   const cfg = getAllAiConfigs(mode);
 
+  const geminiWebStatus: ProviderCapabilityStatus = {
+    id: 'gemini-web',
+    kind: 'cloud',
+    label: 'Gemini Web (AI Plus / Gratuit)',
+    configured: true,
+    ready: true,
+    model: 'Gemini Web (Nano Banana)',
+    detail: 'Zéro clé API • 100 % Web',
+    supportsReferences: 'native',
+  };
+
   const cfHasAccount = cfg.cloudflare.accountId.length > 0;
   const cfHasToken = cfg.cloudflare.apiToken.length > 0;
   const cfReady = cfHasAccount && cfHasToken;
@@ -484,6 +497,7 @@ async function detectAllCapabilities(
   }
 
   const providers: ProviderCapabilityStatus[] = [
+    geminiWebStatus,
     cloudflareStatus,
     geminiStatus,
     openaiStatus,
@@ -2683,6 +2697,17 @@ function localSheetsSyncPlugin(mode: string): Plugin {
             const cfg = getAllAiConfigs(mode);
             const selectedProvider =
               parseProviderId(input.provider) ?? cfg.defaultProvider;
+
+            if (selectedProvider === 'gemini-web') {
+              sendJson(res, 400, {
+                ok: false,
+                provider: 'gemini-web',
+                error:
+                  'Le mode Gemini Web fonctionne sans appel API : copiez le prompt puis collez l’image dans la modale.',
+              });
+              return;
+            }
+
             const requestedModel =
               typeof input.model === 'string' && input.model.trim().length > 0
                 ? input.model.trim()

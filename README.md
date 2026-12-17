@@ -82,8 +82,14 @@ Le dépôt inclut `base: './'` dans [`vite.config.ts`](vite.config.ts) et le wor
 
 ## 4. Guide Complet des Clés API & Modèles de Génération d'Images
 
-> Le générateur d'icônes IA fonctionne **en mode local (`npm run dev`)** via `.env.local` **et directement sur GitHub Pages (mode Web BYOK)** : vos clés restent strictement sur votre machine et ne sont jamais incluses dans `dist/` ni transmises à un serveur tiers de l'application.  
+> Le générateur d'icônes IA fonctionne **sans aucune clé API** (mode **Gemini Web** avec votre compte gratuit ou AI Plus), **en mode local (`npm run dev`)** via `.env.local`, **et directement sur GitHub Pages (mode Web BYOK)** : vos clés restent strictement sur votre machine et ne sont jamais incluses dans `dist/` ni transmises à un serveur tiers de l'application.  
 > **Important** : en local, copiez [`.env.example`](.env.example) en `.env.local` (ignoré par Git) et **ne préfixez jamais ces variables par `VITE_`**.
+
+### Mode sans clé API — Gemini Web (Gratuit / AI Plus · Nano Banana 2 / Pro)
+Idéal si vous utilisez déjà **Gemini** dans votre navigateur (compte gratuit ou abonnement **Google AI Plus**, sans clé API ni facturation développeur), aussi bien en local que sur GitHub Pages :
+1. Ouvrez la modale **IA** d'une compétence et sélectionnez **Gemini Web (AI Plus / Gratuit)** (pastille verte *Zéro clé API • 100 % Web*).
+2. Cliquez sur **Copier le prompt & Ouvrir Gemini** : un prompt RPG optimisé (format `1:1`, style choisi, sans texte ni bordure) est copié et `gemini.google.com` s'ouvre.
+3. Générez l'image (*menu ⋮ → Refaire avec Pro* si besoin), faites **clic droit → Copier l'image**, puis revenez dans la modale et appuyez simplement sur **`Ctrl+V`** (ou glissez-déposez l'image). Elle est automatiquement archivée en HD dans l'**Historique** et prête à être appliquée en **`160×160` WebP**.
 
 ### Comment obtenir vos clés API Cloud
 
