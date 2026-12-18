@@ -1,6 +1,11 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Edit3, Sparkles, X } from 'lucide-react';
+import {
+  buildBenDayDotBackground,
+  getComicPalette,
+} from '../../themes/comicPalettes';
+import { getProceduralTextures } from '../../themes/proceduralTextures';
 import { getThemeDefinition } from '../../themes/registry';
 import {
   buildBevelClipPaths,
@@ -69,15 +74,20 @@ export function SkillDetailModal({
   const themeDef = getThemeDefinition(sheet);
   const isSystem = themeDef.kind === 'procedural-system';
   const isScroll = themeDef.kind === 'procedural-scroll';
-  const accent = sheet.runeAccent ?? 'cyan';
+  const isComic = themeDef.kind === 'procedural-comic';
+  const accent = sheet.runeAccent ?? (isComic ? 'crimson' : 'cyan');
   const sysPalette = getSystemPalette(accent);
+  const comicPalette = getComicPalette(accent);
+  const isV1 = (sheet.themeVersion ?? 'v2') === 'v1';
   const grimoireTone = GRIMOIRE_ACCENT_COLORS[accent] ?? GRIMOIRE_ACCENT_COLORS.violet;
 
   const iconVariant: SkillCardVariant = isSystem
     ? 'system'
-    : isScroll
-      ? 'scroll'
-      : 'grimoire';
+    : isComic
+      ? 'comic'
+      : isScroll
+        ? 'scroll'
+        : 'grimoire';
 
   useEffect(() => {
     const handleEsc = (event: KeyboardEvent) => {
@@ -93,6 +103,215 @@ export function SkillDetailModal({
 
   const cleanSectionTitle = section.title.trim().replace(/\s*:+\s*$/, '');
   const shortDesc = skill.shortDescription?.trim() ?? '';
+
+  if (isComic) {
+    const { comicPaperTexture } = getProceduralTextures();
+    const benDayStyle = buildBenDayDotBackground(comicPalette.benDayDot, 7);
+
+    return createPortal(
+      <div
+        data-skill-detail-modal="true"
+        data-export-ignore="true"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Détail de ${skill.name}`}
+        onClick={onClose}
+        className="fixed inset-0 z-[70] bg-black/80 p-3 sm:p-6 flex items-center justify-center"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden"
+          style={{
+            backgroundColor: comicPalette.paperBg,
+            backgroundImage:
+              !isV1 && comicPaperTexture ? comicPaperTexture : undefined,
+            backgroundRepeat: !isV1 && comicPaperTexture ? 'repeat' : undefined,
+            backgroundSize:
+              !isV1 && comicPaperTexture ? '256px 256px' : undefined,
+            border: `3px solid ${comicPalette.ink}`,
+            boxShadow: `8px 8px 0 ${comicPalette.ink}`,
+          }}
+        >
+          {/* Bandeau supérieur tramé Ben-Day avec ruban jaune + pastille rouge × */}
+          <header
+            className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-5 py-3"
+            style={{
+              backgroundColor: comicPalette.paperBg,
+              ...(isV1 ? {} : benDayStyle),
+              borderBottom: `2.5px solid ${comicPalette.ink}`,
+            }}
+          >
+            <div
+              className="inline-flex items-center px-3.5 py-0.5 max-w-[calc(100%-44px)]"
+              style={{
+                backgroundColor: comicPalette.ribbonBg,
+                border: `2.5px solid ${comicPalette.ink}`,
+                boxShadow: `3px 3px 0 ${comicPalette.ink}`,
+                transform: 'rotate(-1.2deg)',
+              }}
+            >
+              <span
+                className="font-comic-display text-base sm:text-lg uppercase tracking-[0.06em] truncate"
+                style={{ color: comicPalette.ink }}
+              >
+                {skill.name || 'Compétence sans titre'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              data-close-skill-detail="true"
+              onClick={onClose}
+              aria-label="Fermer les détails de la compétence"
+              className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-white transition-transform hover:scale-105"
+              style={{
+                backgroundColor: comicPalette.accentBg,
+                border: `2.5px solid ${comicPalette.ink}`,
+                boxShadow: `2px 2px 0 ${comicPalette.ink}`,
+              }}
+            >
+              <X className="w-4 h-4 stroke-[2.8]" />
+            </button>
+          </header>
+
+          {/* Contenu scrollable */}
+          <div className="flex-1 min-h-0 overflow-y-auto editor-scrollbar p-4 sm:p-6 space-y-4">
+            <div className="flex items-start gap-4">
+              <div
+                className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 overflow-hidden"
+                style={{
+                  border: `3px solid ${comicPalette.ink}`,
+                  boxShadow: `4px 4px 0 ${comicPalette.ink}`,
+                  backgroundColor: comicPalette.cardBg,
+                }}
+              >
+                {skill.iconDataUrl ? (
+                  <img
+                    src={skill.iconDataUrl}
+                    alt={skill.name}
+                    className="w-full h-full object-cover block"
+                  />
+                ) : (
+                  <div
+                    className="w-full h-full flex items-center justify-center"
+                    style={{ backgroundColor: comicPalette.paperBg }}
+                  >
+                    <Sparkles
+                      className="w-9 h-9"
+                      style={{ color: comicPalette.accentBg }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {cleanSectionTitle && (
+                    <span
+                      className="font-comic-title font-extrabold uppercase tracking-[0.06em] text-[11px] px-2 py-0.5"
+                      style={{
+                        backgroundColor: comicPalette.ribbonBg,
+                        color: comicPalette.ink,
+                        border: `2px solid ${comicPalette.ink}`,
+                      }}
+                    >
+                      {cleanSectionTitle}
+                    </span>
+                  )}
+                  {skill.isFeatured && (
+                    <span
+                      className="inline-flex items-center gap-1 font-comic-title font-extrabold uppercase tracking-[0.06em] text-[11px] px-2 py-0.5 text-white"
+                      style={{
+                        backgroundColor: comicPalette.accentBg,
+                        border: `2px solid ${comicPalette.ink}`,
+                      }}
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      Compétence Signature
+                    </span>
+                  )}
+                </div>
+
+                <h2
+                  className="font-comic-title font-extrabold italic uppercase text-2xl leading-tight break-words pr-1"
+                  style={{ color: comicPalette.ink }}
+                >
+                  {skill.name || 'Compétence sans titre'}
+                </h2>
+
+                {shortDesc && (
+                  <p className="font-comic-body font-bold text-sm text-[#3c3328] leading-snug">
+                    {shortDesc}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div
+              className="p-3.5 sm:p-4"
+              style={{
+                backgroundColor: comicPalette.cardBg,
+                border: `2px solid ${comicPalette.ink}`,
+                boxShadow: `3px 3px 0 ${comicPalette.ink}`,
+              }}
+            >
+              {skill.description.trim().length > 0 ? (
+                <p className="font-comic-body font-bold text-[15px] leading-relaxed text-[#141414] whitespace-pre-line break-words">
+                  {skill.description}
+                </p>
+              ) : (
+                <p className="font-comic-body text-xs italic text-[#6d5940]">
+                  Aucune description détaillée renseignée.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Pied */}
+          <footer
+            className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-5 py-3 flex-wrap"
+            style={{
+              backgroundColor: comicPalette.paperBg,
+              borderTop: `2px solid ${comicPalette.ink}`,
+            }}
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-1.5 font-comic-title font-bold uppercase tracking-wider text-xs transition-transform hover:-translate-y-0.5"
+              style={{
+                backgroundColor: comicPalette.cardBg,
+                color: comicPalette.ink,
+                border: `2px solid ${comicPalette.ink}`,
+                boxShadow: `2px 2px 0 ${comicPalette.ink}`,
+              }}
+            >
+              Fermer
+            </button>
+
+            {!readOnly && onEditInEditor && (
+              <button
+                type="button"
+                data-edit-skill-from-modal="true"
+                onClick={onEditInEditor}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 font-comic-title font-extrabold uppercase tracking-wider text-xs transition-transform hover:-translate-y-0.5"
+                style={{
+                  backgroundColor: comicPalette.ribbonBg,
+                  color: comicPalette.ink,
+                  border: `2px solid ${comicPalette.ink}`,
+                  boxShadow: `3px 3px 0 ${comicPalette.ink}`,
+                }}
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Modifier dans l&apos;éditeur</span>
+              </button>
+            )}
+          </footer>
+        </div>
+      </div>,
+      document.body
+    );
+  }
 
   if (isSystem) {
     const panelBevel = buildBevelClipPaths(14, 2);

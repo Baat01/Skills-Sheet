@@ -1,4 +1,4 @@
-export type SheetTheme = 'grimoire' | 'scroll' | 'system' | 'custom';
+export type SheetTheme = 'grimoire' | 'scroll' | 'system' | 'comic' | 'custom';
 
 export type ThemeVersion = 'v1' | 'v2';
 

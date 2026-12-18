@@ -1,3 +1,4 @@
+import { ComicTheme } from '../../themes/ComicTheme';
 import { CustomAssetTheme } from '../../themes/CustomAssetTheme';
 import { GrimoireTheme } from '../../themes/GrimoireTheme';
 import { ScrollTheme } from '../../themes/ScrollTheme';
@@ -44,6 +45,15 @@ export function ThemeRenderer({
         <SystemTheme
           sheet={sheet}
           pageIndex={singlePageIndex ?? viewIndex}
+          mobileFluid={mobileFluid}
+        />
+      );
+    case 'procedural-comic':
+      return (
+        <ComicTheme
+          sheet={sheet}
+          spreadIndex={viewIndex}
+          singlePageIndex={singlePageIndex}
           mobileFluid={mobileFluid}
         />
       );

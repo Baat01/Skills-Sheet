@@ -63,6 +63,18 @@ const SYSTEM_ACCENT_OPTIONS: readonly {
   { value: 'emerald', label: 'Émeraude', swatchClass: 'bg-emerald-400' },
 ];
 
+const COMIC_ACCENT_OPTIONS: readonly {
+  value: RuneAccent;
+  label: string;
+  swatchClass: string;
+}[] = [
+  { value: 'crimson', label: 'Comics Classique', swatchClass: 'bg-red-500' },
+  { value: 'cyan', label: 'Super-Héros Bleu/Or', swatchClass: 'bg-blue-500' },
+  { value: 'violet', label: 'Anti-Héros / Vilain', swatchClass: 'bg-violet-500' },
+  { value: 'emerald', label: 'Pulp / Aventure', swatchClass: 'bg-emerald-600' },
+  { value: 'gold', label: 'Noir / Sin City', swatchClass: 'bg-amber-600' },
+];
+
 const DENSITY_OPTIONS: readonly { value: LayoutDensity; label: string }[] = [
   { value: 'comfortable', label: 'Confort' },
   { value: 'compact', label: 'Compact' },
@@ -164,13 +176,19 @@ export function ThemeEditor({ onFocusPage }: ThemeEditorProps = {}) {
   const isProceduralTheme =
     activeThemeDef.kind === 'procedural-grimoire' ||
     activeThemeDef.kind === 'procedural-scroll' ||
-    activeThemeDef.kind === 'procedural-system';
+    activeThemeDef.kind === 'procedural-system' ||
+    activeThemeDef.kind === 'procedural-comic';
   const activeThemeVersion: ThemeVersion = sheet.themeVersion ?? 'v2';
   const isSystemTheme = activeThemeDef.kind === 'procedural-system';
-  const activeAccent = sheet.runeAccent ?? (isSystemTheme ? 'cyan' : 'violet');
+  const isComicTheme = activeThemeDef.kind === 'procedural-comic';
+  const activeAccent =
+    sheet.runeAccent ??
+    (isSystemTheme ? 'cyan' : isComicTheme ? 'crimson' : 'violet');
   const accentOptions = isSystemTheme
     ? SYSTEM_ACCENT_OPTIONS
-    : GRIMOIRE_ACCENT_OPTIONS;
+    : isComicTheme
+      ? COMIC_ACCENT_OPTIONS
+      : GRIMOIRE_ACCENT_OPTIONS;
 
   let totalSkillsCount = 0;
   let compactSkillsCount = 0;
@@ -366,7 +384,11 @@ export function ThemeEditor({ onFocusPage }: ThemeEditorProps = {}) {
           <div className="space-y-1.5 pt-0.5">
             <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
               <Sparkles className="w-3 h-3 text-sky-400" />
-              {isSystemTheme ? 'Couleur d’accent Système' : 'Teinte des runes'}
+              {isSystemTheme
+                ? 'Couleur d’accent Système'
+                : isComicTheme
+                  ? 'Palette BD / Comics'
+                  : 'Teinte des runes'}
             </span>
             <div className="grid grid-cols-2 gap-1.5">
               {accentOptions.map((rune) => {

@@ -1,5 +1,9 @@
 import type { CSSProperties } from 'react';
 import {
+  buildBenDayDotBackground,
+  getComicPalette,
+} from '../../themes/comicPalettes';
+import {
   buildBevelClipPaths,
   getSystemPalette,
 } from '../../themes/systemPalettes';
@@ -8,6 +12,7 @@ import type {
   OrphanAlign,
   RuneAccent,
   StatItem,
+  ThemeVersion,
 } from '../../types/sheet';
 import { useCanvasInteraction } from './CanvasInteractionContext';
 
@@ -19,8 +24,10 @@ export interface StatsBlockProps {
   align?: 'left' | 'center';
   orphanAlign?: OrphanAlign;
   textTone?: 'dark' | 'light';
-  variant?: 'classic' | 'grimoire' | 'scroll' | 'system';
+  variant?: 'classic' | 'grimoire' | 'scroll' | 'system' | 'comic';
+  themeVersion?: ThemeVersion;
   systemAccent?: RuneAccent;
+  comicAccent?: RuneAccent;
   className?: string;
 }
 
@@ -79,7 +86,9 @@ export function StatsBlock({
   orphanAlign = 'center',
   textTone = 'dark',
   variant = 'classic',
+  themeVersion = 'v2',
   systemAccent = 'cyan',
+  comicAccent = 'crimson',
   className = '',
 }: StatsBlockProps) {
   const { readOnly, onSelectStats } = useCanvasInteraction();
@@ -102,6 +111,196 @@ export function StatsBlock({
   const displayTitle = normalizedTitle.endsWith(':')
     ? normalizedTitle
     : `${normalizedTitle}\u00A0:`;
+
+  if (variant === 'comic') {
+    const palette = getComicPalette(comicAccent);
+    const isV1 = themeVersion === 'v1';
+    const cleanComicTitle =
+      title.trim().replace(/\s*:+\s*$/, '').toUpperCase() || 'STATISTIQUES';
+    const benDayStyle = buildBenDayDotBackground(palette.benDayDot, 8);
+
+    const fontScaleClass =
+      density === 'ultra-compact'
+        ? 'text-[12px]'
+        : density === 'compact'
+          ? 'text-[13px]'
+          : 'text-[14px]';
+    const badgeSizeClass =
+      density === 'ultra-compact'
+        ? 'min-w-[30px] h-[30px] text-[13.5px]'
+        : density === 'compact'
+          ? 'min-w-[32px] h-[32px] text-[14.5px]'
+          : 'min-w-[35px] h-[35px] text-[15.5px]';
+
+    return (
+      <section
+        onClick={isInteractive && onSelectStats ? () => onSelectStats() : undefined}
+        title={isInteractive ? 'Cliquer pour éditer les statistiques' : undefined}
+        className={[
+          'relative group/stats w-full flex flex-col items-center px-4 py-3.5',
+          isInteractive ? 'cursor-pointer' : '',
+          className,
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        style={{
+          backgroundColor: palette.paperBg,
+          ...(isV1 ? {} : benDayStyle),
+          border: `${isV1 ? '2px' : '2.5px'} solid ${palette.ink}`,
+          boxShadow: isV1
+            ? `2px 2px 0 rgba(20, 20, 20, 0.58)`
+            : `4px 4px 0 ${palette.ink}`,
+        }}
+      >
+        {isInteractive && (
+          <div
+            data-export-ignore="true"
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-1 opacity-0 transition-opacity duration-150 group-hover/stats:opacity-100 ring-2 ring-amber-400/80 bg-amber-300/[0.08]"
+          />
+        )}
+
+        {/* En-tête ruban jaune + traits d'impact & pastilles BD */}
+        <div className="relative flex items-center justify-center mb-3.5">
+          {!isV1 && (
+            <div className="flex items-center gap-1 mr-1.5" aria-hidden="true">
+              <svg viewBox="0 0 22 20" className="w-4 h-4 -mt-3">
+                <line x1="18" y1="18" x2="6" y2="8" stroke={palette.ink} strokeWidth="2.2" strokeLinecap="round" />
+                <line x1="20" y1="12" x2="11" y2="3" stroke={palette.ink} strokeWidth="2.2" strokeLinecap="round" />
+                <line x1="12" y1="19" x2="2" y2="15" stroke={palette.ink} strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              <span
+                className="w-5 h-5 rounded-full -mr-3 z-0"
+                style={{
+                  backgroundColor: palette.accentBg,
+                  border: `2px solid ${palette.ink}`,
+                }}
+              />
+            </div>
+          )}
+
+          <div
+            className="relative z-10 px-5 py-0.5"
+            style={{
+              backgroundColor: palette.ribbonBg,
+              border: `2.5px solid ${palette.ink}`,
+              transform: 'rotate(-1.5deg)',
+              boxShadow: isV1
+                ? `2px 2px 0 ${palette.ink}`
+                : `3.5px 3.5px 0 ${palette.ink}`,
+            }}
+          >
+            <h2
+              className="font-comic-display uppercase tracking-[0.06em] leading-none"
+              style={{
+                color: palette.ink,
+                fontSize:
+                  density === 'ultra-compact'
+                    ? '19px'
+                    : density === 'compact'
+                      ? '21px'
+                      : '24px',
+              }}
+            >
+              {cleanComicTitle}
+            </h2>
+          </div>
+
+          {!isV1 && (
+            <div className="flex items-center gap-1 ml-1.5" aria-hidden="true">
+              <span
+                className="w-5 h-5 rounded-full -ml-3 z-0"
+                style={{
+                  backgroundColor: palette.accentBg,
+                  border: `2px solid ${palette.ink}`,
+                }}
+              />
+              <svg viewBox="0 0 22 20" className="w-4 h-4 -mt-3">
+                <line x1="4" y1="18" x2="16" y2="8" stroke={palette.ink} strokeWidth="2.2" strokeLinecap="round" />
+                <line x1="2" y1="12" x2="11" y2="3" stroke={palette.ink} strokeWidth="2.2" strokeLinecap="round" />
+                <line x1="10" y1="19" x2="20" y2="15" stroke={palette.ink} strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </div>
+          )}
+        </div>
+
+        {/* Liste des statistiques en ruban jaune queue d'aronde + badge rond accent */}
+        <dl
+          className={[
+            'book-comic-stats-list w-full flex flex-wrap items-center gap-x-3.5 gap-y-2',
+            orphanAlign === 'left' ? 'justify-start' : 'justify-center',
+          ].join(' ')}
+        >
+          {stats.map((stat) => (
+            <div
+              key={stat.id}
+              className="inline-flex items-center max-w-full shrink-0"
+            >
+              {/* Ruban jaune gauche en queue d'aronde */}
+              <div
+                className="relative"
+                style={{
+                  backgroundColor: palette.ink,
+                  padding: '2px 0 2px 2px',
+                  clipPath:
+                    'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 7px 50%)',
+                }}
+              >
+                <div
+                  className={`pl-3.5 pr-4 py-0.5 font-comic-title font-extrabold uppercase tracking-[0.03em] leading-tight whitespace-nowrap ${fontScaleClass}`}
+                  style={{
+                    backgroundColor: palette.ribbonBg,
+                    color: palette.ink,
+                    clipPath:
+                      'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 7px 50%)',
+                  }}
+                >
+                  <dt className="inline">{stat.label}</dt>
+                  <span className="ml-1">:</span>
+                </div>
+              </div>
+
+              {/* Badge circulaire / pilule rouge ou accent */}
+              <dd
+                className={`relative z-10 -ml-2.5 px-1.5 rounded-full inline-flex items-center justify-center font-comic-title font-extrabold text-white leading-none whitespace-nowrap ${badgeSizeClass}`}
+                style={{
+                  backgroundColor: palette.accentBg,
+                  border: `2.5px solid ${palette.ink}`,
+                  boxShadow: isV1
+                    ? `1.5px 1.5px 0 ${palette.ink}`
+                    : `2px 2px 0 ${palette.ink}`,
+                }}
+              >
+                {stat.value}
+              </dd>
+
+              {/* Queue droite du ruban en queue d'aronde */}
+              <div
+                aria-hidden="true"
+                className="relative -ml-2.5 z-0 self-stretch flex items-stretch my-[3px]"
+                style={{
+                  width: '14px',
+                  backgroundColor: palette.ink,
+                  padding: '2px 2px 2px 0',
+                  clipPath:
+                    'polygon(0% 0%, 100% 0%, calc(100% - 6px) 50%, 100% 100%, 0% 100%)',
+                }}
+              >
+                <div
+                  className="w-full"
+                  style={{
+                    backgroundColor: palette.ribbonBg,
+                    clipPath:
+                      'polygon(0% 0%, 100% 0%, calc(100% - 6px) 50%, 100% 100%, 0% 100%)',
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </dl>
+      </section>
+    );
+  }
 
   if (variant === 'system') {
     const palette = getSystemPalette(systemAccent);

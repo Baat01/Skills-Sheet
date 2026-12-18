@@ -1,6 +1,7 @@
-import type { CSSProperties } from 'react';
+import { useId, type CSSProperties } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { useSheetStore } from '../../store/useSheetStore';
+import { getComicPalette } from '../../themes/comicPalettes';
 import {
   buildBevelClipPaths,
   getSystemPalette,
@@ -16,7 +17,7 @@ import {
 } from '../../types/sheet';
 import { useCanvasInteraction } from './CanvasInteractionContext';
 
-export type SkillCardVariant = 'grimoire' | 'scroll' | 'system' | 'neutral';
+export type SkillCardVariant = 'grimoire' | 'scroll' | 'system' | 'comic' | 'neutral';
 
 export interface SkillCardProps {
   skill: Skill;
@@ -34,6 +35,7 @@ export interface SkillCardProps {
   compactMode?: boolean;
   showShortDescription?: boolean;
   systemAccent?: RuneAccent;
+  comicAccent?: RuneAccent;
   className?: string;
   style?: CSSProperties;
 }
@@ -108,6 +110,14 @@ export function getSkillIconFrameOuterStyle(
   systemAccent: RuneAccent = 'cyan',
   themeVersion: ThemeVersion = 'v2'
 ): CSSProperties {
+  if (variant === 'comic') {
+    return {
+      background: '#141414',
+      border: `${isFeatured ? '3px' : '2.5px'} solid #141414`,
+      boxShadow: isFeatured ? '3px 3px 0 #141414' : '1.5px 1.5px 0 #141414',
+    };
+  }
+
   if (variant === 'system') {
     const palette = getSystemPalette(systemAccent);
     return {
@@ -170,6 +180,13 @@ export function getSkillIconFrameInnerStyle(
   systemAccent: RuneAccent = 'cyan',
   themeVersion: ThemeVersion = 'v2'
 ): CSSProperties {
+  if (variant === 'comic') {
+    return {
+      background: '#fffdf7',
+      border: 'none',
+    };
+  }
+
   if (variant === 'system') {
     const palette = getSystemPalette(systemAccent);
     return {
@@ -216,11 +233,40 @@ function PlaceholderEmblem({
   variant,
   isFeatured,
   systemAccent = 'cyan',
+  comicAccent = 'crimson',
 }: {
   variant: SkillCardVariant;
   isFeatured: boolean;
   systemAccent?: RuneAccent;
+  comicAccent?: RuneAccent;
 }) {
+  if (variant === 'comic') {
+    const cPalette = getComicPalette(comicAccent);
+    return (
+      <div
+        className="w-full h-full flex items-center justify-center select-none"
+        style={{ backgroundColor: cPalette.paperBg }}
+      >
+        <svg viewBox="0 0 40 40" className="w-[68%] h-[68%]" aria-hidden="true">
+          <polygon
+            points="20,3 24.5,14.5 36.5,12 28,20.5 35.5,31 23.5,27 20,37.5 16.5,27 4.5,31 12,20.5 3.5,12 15.5,14.5"
+            fill={isFeatured ? cPalette.accentBg : cPalette.ribbonBg}
+            stroke={cPalette.ink}
+            strokeWidth="2.2"
+          />
+          <circle
+            cx="20"
+            cy="20"
+            r="4"
+            fill={isFeatured ? cPalette.ribbonBg : cPalette.accentBg}
+            stroke={cPalette.ink}
+            strokeWidth="1.8"
+          />
+        </svg>
+      </div>
+    );
+  }
+
   const strokeColor =
     variant === 'system'
       ? getSystemPalette(systemAccent).mutedText
@@ -263,6 +309,101 @@ function PlaceholderEmblem({
   );
 }
 
+function ComicFeaturedBackdrop({
+  accent = 'crimson',
+}: {
+  accent?: RuneAccent;
+}) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const patId = `comic-feat-dots-${uid}`;
+  const cPalette = getComicPalette(accent);
+
+  return (
+    <svg
+      viewBox="0 0 800 180"
+      preserveAspectRatio="none"
+      className="pointer-events-none select-none absolute inset-0 w-full h-full z-0"
+      aria-hidden="true"
+    >
+      <defs>
+        <pattern id={patId} width="7" height="7" patternUnits="userSpaceOnUse">
+          <circle cx="2.5" cy="2.5" r="1.15" fill="#141414" fillOpacity="0.22" />
+        </pattern>
+      </defs>
+
+      {/* Lignes de vitesse radiales BD */}
+      <g stroke={cPalette.ink} strokeOpacity="0.16" strokeWidth="1.5">
+        <line x1="210" y1="90" x2="0" y2="8" />
+        <line x1="210" y1="90" x2="0" y2="34" />
+        <line x1="210" y1="90" x2="0" y2="64" />
+        <line x1="210" y1="90" x2="0" y2="116" />
+        <line x1="210" y1="90" x2="0" y2="148" />
+        <line x1="210" y1="90" x2="0" y2="174" />
+
+        <line x1="420" y1="90" x2="260" y2="0" />
+        <line x1="420" y1="90" x2="360" y2="0" />
+        <line x1="420" y1="90" x2="480" y2="0" />
+        <line x1="420" y1="90" x2="590" y2="0" />
+        <line x1="420" y1="90" x2="250" y2="180" />
+        <line x1="420" y1="90" x2="375" y2="180" />
+        <line x1="420" y1="90" x2="510" y2="180" />
+        <line x1="420" y1="90" x2="625" y2="180" />
+
+        <line x1="590" y1="90" x2="800" y2="10" />
+        <line x1="590" y1="90" x2="800" y2="38" />
+        <line x1="590" y1="90" x2="800" y2="68" />
+        <line x1="590" y1="90" x2="800" y2="112" />
+        <line x1="590" y1="90" x2="800" y2="144" />
+        <line x1="590" y1="90" x2="800" y2="172" />
+      </g>
+
+      {/* Éclat starburst gauche rouge/accent tramé Ben-Day */}
+      <polygon
+        points="0,0 135,0 104,30 142,56 96,76 132,102 92,126 126,154 88,180 0,180"
+        fill={cPalette.accentBg}
+        stroke={cPalette.ink}
+        strokeWidth="2.5"
+      />
+      <polygon
+        points="0,0 135,0 104,30 142,56 96,76 132,102 92,126 126,154 88,180 0,180"
+        fill={`url(#${patId})`}
+      />
+
+      {/* Éclat starburst droit rouge/accent tramé Ben-Day */}
+      <polygon
+        points="800,0 668,0 698,32 658,58 704,80 666,106 708,132 674,158 712,180 800,180"
+        fill={cPalette.accentBg}
+        stroke={cPalette.ink}
+        strokeWidth="2.5"
+      />
+      <polygon
+        points="800,0 668,0 698,32 658,58 704,80 666,106 708,132 674,158 712,180 800,180"
+        fill={`url(#${patId})`}
+      />
+
+      {/* Petites étoiles BD jaunes */}
+      <polygon
+        points="116,136 121,148 133,153 121,158 116,170 111,158 99,153 111,148"
+        fill={cPalette.ribbonBg}
+        stroke={cPalette.ink}
+        strokeWidth="1.8"
+      />
+      <polygon
+        points="688,24 693,36 705,41 693,46 688,58 683,46 671,41 683,36"
+        fill={cPalette.ribbonBg}
+        stroke={cPalette.ink}
+        strokeWidth="1.8"
+      />
+      <polygon
+        points="664,126 668,135 677,139 668,143 664,152 660,143 651,139 660,135"
+        fill={cPalette.ribbonBg}
+        stroke={cPalette.ink}
+        strokeWidth="1.6"
+      />
+    </svg>
+  );
+}
+
 export function SkillCard({
   skill,
   density,
@@ -279,6 +420,7 @@ export function SkillCard({
   compactMode,
   showShortDescription = true,
   systemAccent = 'cyan',
+  comicAccent = 'crimson',
   className = '',
   style,
 }: SkillCardProps) {
@@ -339,7 +481,17 @@ export function SkillCard({
     ) / 10;
 
   const isSystem = variant === 'system';
+  const isComic = variant === 'comic';
   const sysPalette = isSystem ? getSystemPalette(systemAccent) : null;
+  const comicPalette = isComic ? getComicPalette(comicAccent) : null;
+  const isV1 = themeVersion === 'v1';
+
+  const comicTitlePx =
+    Math.round(
+      (isFeatured ? tokens.featuredTitlePx * 1.02 : tokens.titlePx * 1.12) *
+        effectiveTitleScale *
+        10
+    ) / 10;
 
   const titleColorClass = isSystem
     ? ''
@@ -385,10 +537,11 @@ export function SkillCard({
 
   const cardInnerContent = (
     <>
-      {/* Cadre carré métallique / technologique */}
+      {/* Cadre carré métallique / technologique / encre BD */}
       <div
         className={[
-          'shrink-0 p-[3px] rounded-[4px]',
+          'shrink-0',
+          isComic ? 'p-0 rounded-none' : 'p-[3px] rounded-[4px]',
           centerVertically ? 'self-center' : 'self-start',
           isFeatured ? tokens.featuredIconSizeClass : tokens.iconSizeClass,
         ].join(' ')}
@@ -400,7 +553,10 @@ export function SkillCard({
         )}
       >
         <div
-          className="w-full h-full rounded-[2px] overflow-hidden"
+          className={[
+            'w-full h-full overflow-hidden',
+            isComic ? 'rounded-none' : 'rounded-[2px]',
+          ].join(' ')}
           style={getSkillIconFrameInnerStyle(variant, systemAccent, themeVersion)}
         >
           {skill.iconDataUrl ? (
@@ -415,6 +571,7 @@ export function SkillCard({
               variant={variant}
               isFeatured={isFeatured}
               systemAccent={systemAccent}
+              comicAccent={comicAccent}
             />
           )}
         </div>
@@ -425,48 +582,89 @@ export function SkillCard({
         className={[
           'min-w-0 flex flex-col',
           centerVertically ? 'justify-center' : 'justify-start',
-        ].join(' ')}
+          isComic && isFeatured ? 'items-start' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
-        <h3
-          className={[
-            isSystem
-              ? 'font-system font-bold uppercase tracking-[0.04em] break-words'
-              : 'font-display font-small-caps font-semibold tracking-[0.02em] break-words',
-            titleColorClass,
-          ]
-            .filter(Boolean)
-            .join(' ')}
-          style={{
-            ...(sysPalette
-              ? {
-                  color: sysPalette.bright,
-                  textShadow: isFeatured
-                    ? `0 0 10px ${sysPalette.glow}`
-                    : `0 0 6px ${sysPalette.glow}`,
-                }
-              : {}),
-            fontSize: `${computedTitlePx}px`,
-            lineHeight: isFeatured
-              ? tokens.featuredTitleLineHeight
-              : tokens.titleLineHeight,
-          }}
-        >
-          {isSystem
-            ? `[ ${skill.name || 'Compétence sans titre'} ]`
-            : skill.name || 'Compétence sans titre'}
-        </h3>
+        {isComic && isFeatured && comicPalette ? (
+          <div
+            className="inline-block px-3 py-0.5 mb-1 max-w-full"
+            style={{
+              backgroundColor: comicPalette.ribbonBg,
+              border: `2.5px solid ${comicPalette.ink}`,
+              boxShadow: isV1
+                ? `2px 2px 0 ${comicPalette.ink}`
+                : `3.5px 3.5px 0 ${comicPalette.ink}`,
+              transform: 'rotate(-1.3deg)',
+            }}
+          >
+            <h3
+              className="font-comic-title font-extrabold italic uppercase tracking-[0.03em] break-words pr-1"
+              style={{
+                color: comicPalette.ink,
+                fontSize: `${comicTitlePx}px`,
+                lineHeight: tokens.featuredTitleLineHeight,
+              }}
+            >
+              {skill.name || 'Compétence sans titre'}
+            </h3>
+          </div>
+        ) : (
+          <h3
+            className={[
+              isSystem
+                ? 'font-system font-bold uppercase tracking-[0.04em] break-words'
+                : isComic
+                  ? 'font-comic-title font-extrabold italic uppercase tracking-[0.02em] break-words pr-1'
+                  : 'font-display font-small-caps font-semibold tracking-[0.02em] break-words',
+              titleColorClass,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            style={{
+              ...(sysPalette
+                ? {
+                    color: sysPalette.bright,
+                    textShadow: isFeatured
+                      ? `0 0 10px ${sysPalette.glow}`
+                      : `0 0 6px ${sysPalette.glow}`,
+                  }
+                : comicPalette
+                  ? { color: comicPalette.ink }
+                  : {}),
+              fontSize: `${isComic ? comicTitlePx : computedTitlePx}px`,
+              lineHeight: isFeatured
+                ? tokens.featuredTitleLineHeight
+                : tokens.titleLineHeight,
+            }}
+          >
+            {isSystem
+              ? `[ ${skill.name || 'Compétence sans titre'} ]`
+              : skill.name || 'Compétence sans titre'}
+          </h3>
+        )}
 
         {hasVisibleDesc && (
           <p
             className={[
-              'font-sans whitespace-pre-line break-words',
+              isComic
+                ? 'font-comic-body font-bold whitespace-pre-line break-words'
+                : 'font-sans whitespace-pre-line break-words',
               isFeatured ? 'mt-1' : 'mt-0.5',
+              isComic && isFeatured && !isV1
+                ? 'bg-[#fffdf7]/90 px-2 py-0.5 border border-[#141414]/20'
+                : '',
               descColorClass,
             ]
               .filter(Boolean)
               .join(' ')}
             style={{
-              ...(sysPalette ? { color: sysPalette.softText } : {}),
+              ...(sysPalette
+                ? { color: sysPalette.softText }
+                : comicPalette
+                  ? { color: '#1b1814' }
+                  : {}),
               fontSize: `${computedDescPx}px`,
               lineHeight: isFeatured
                 ? tokens.featuredDescLineHeight
@@ -500,11 +698,45 @@ export function SkillCard({
           : undefined
       : undefined;
 
+  const comicPanelStyle: CSSProperties | undefined = comicPalette
+    ? {
+        backgroundColor: comicPalette.cardBg,
+        border: isFeatured
+          ? `3px solid ${comicPalette.ink}`
+          : `${isV1 ? '2px' : '2.5px'} solid ${comicPalette.ink}`,
+        boxShadow: isFeatured
+          ? isV1
+            ? `3px 3px 0 rgba(20, 20, 20, 0.72)`
+            : `5px 5px 0 ${comicPalette.ink}`
+          : isV1
+            ? `2px 2px 0 rgba(20, 20, 20, 0.62)`
+            : `3px 3px 0 ${comicPalette.ink}`,
+      }
+    : undefined;
+
+  const comicPaddingClass = isComic
+    ? isFeatured
+      ? density === 'ultra-compact'
+        ? 'px-4 py-2.5'
+        : density === 'compact'
+          ? 'px-6 py-3'
+          : 'px-8 py-3.5'
+      : density === 'ultra-compact'
+        ? 'p-1.5'
+        : density === 'compact'
+          ? 'p-2'
+          : 'p-2.5'
+    : '';
+
+  const articleStyle: CSSProperties | undefined = comicPanelStyle
+    ? { ...style, ...comicPanelStyle }
+    : compactCartoucheStyle
+      ? { ...style, ...compactCartoucheStyle }
+      : style;
+
   return (
     <article
-      style={
-        compactCartoucheStyle ? { ...style, ...compactCartoucheStyle } : style
-      }
+      style={articleStyle}
       data-skill-id={skill.id}
       data-section-id={sectionId}
       data-skill-compact={isCompact ? 'true' : 'false'}
@@ -517,19 +749,25 @@ export function SkillCard({
             : undefined
       }
       className={[
-        'relative group/skill rounded-[4px]',
+        'relative group/skill',
+        isComic ? 'rounded-none' : 'rounded-[4px]',
         isSystem
           ? ''
-          : [
-              'grid grid-cols-[auto_minmax(0,1fr)]',
-              centerVertically ? 'items-center' : 'items-start',
-              compactCartoucheStyle ? 'px-2 py-1.5' : isCompact ? 'py-0.5' : '',
-              isFeatured ? tokens.featuredGapClass : tokens.gapClass,
-              isFeatured && !compactCartoucheStyle ? tokens.featuredPaddingClass : '',
-            ]
-              .filter(Boolean)
-              .join(' '),
+          : isComic
+            ? ''
+            : [
+                'grid grid-cols-[auto_minmax(0,1fr)]',
+                centerVertically ? 'items-center' : 'items-start',
+                compactCartoucheStyle ? 'px-2 py-1.5' : isCompact ? 'py-0.5' : '',
+                isFeatured ? tokens.featuredGapClass : tokens.gapClass,
+                isFeatured && !compactCartoucheStyle ? tokens.featuredPaddingClass : '',
+              ]
+                .filter(Boolean)
+                .join(' '),
         isClickable ? 'cursor-pointer' : '',
+        isComic && isCompact && isClickable
+          ? 'transition-transform duration-150 hover:-translate-y-0.5'
+          : '',
         className,
       ]
         .filter(Boolean)
@@ -541,13 +779,16 @@ export function SkillCard({
           data-export-ignore="true"
           aria-hidden="true"
           className={[
-            'pointer-events-none absolute -inset-1 rounded-[6px] opacity-0 transition-opacity duration-150 z-20',
+            'pointer-events-none absolute -inset-1 opacity-0 transition-opacity duration-150 z-20',
+            isComic ? 'rounded-none' : 'rounded-[6px]',
             'group-hover/skill:opacity-100',
             isSystem
               ? 'ring-1 ring-sky-400/65 bg-sky-400/[0.08]'
-              : textTone === 'light'
-                ? 'ring-1 ring-amber-300/45 bg-amber-200/[0.06]'
-                : 'ring-1 ring-amber-700/40 bg-amber-600/[0.06]',
+              : isComic
+                ? 'ring-2 ring-amber-400/80 bg-amber-300/[0.08]'
+                : textTone === 'light'
+                  ? 'ring-1 ring-amber-300/45 bg-amber-200/[0.06]'
+                  : 'ring-1 ring-amber-700/40 bg-amber-600/[0.06]',
           ].join(' ')}
         />
       )}
@@ -712,6 +953,22 @@ export function SkillCard({
                 : sysPalette.cardBg,
               boxShadow: `inset 0 0 12px ${sysPalette.cardInnerGlow}`,
             }}
+          >
+            {cardInnerContent}
+          </div>
+        </div>
+      ) : isComic && comicPalette ? (
+        <div className="relative w-full overflow-hidden">
+          {isFeatured && !isV1 && (
+            <ComicFeaturedBackdrop accent={comicAccent} />
+          )}
+          <div
+            className={[
+              'relative z-10 grid grid-cols-[auto_minmax(0,1fr)] w-full',
+              centerVertically || isFeatured ? 'items-center' : 'items-start',
+              isFeatured ? tokens.featuredGapClass : tokens.gapClass,
+              comicPaddingClass,
+            ].join(' ')}
           >
             {cardInnerContent}
           </div>

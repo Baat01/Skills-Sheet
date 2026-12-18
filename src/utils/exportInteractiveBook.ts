@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CanvasInteractionProvider } from '../components/canvas/CanvasInteractionContext';
 import { ThemeRenderer } from '../components/canvas/ThemeRenderer';
+import { getComicPalette, type ComicPalette } from '../themes/comicPalettes';
 import { distributeSheetByPages, getPageLabel } from '../themes/layoutHelpers';
 import { getThemeDefinition } from '../themes/registry';
 import { getSystemPalette, type SystemPalette } from '../themes/systemPalettes';
@@ -460,16 +461,25 @@ const STANDALONE_READER_CSS = `
       width: 100% !important;
     }
 
-    .book-page-face > div {
+    .book-page-face:not(.book-comic-page) > div {
       padding: 8px !important;
     }
 
-    .book-page-face > div > div:nth-child(2) {
+    .book-page-face:not(.book-comic-page) > div > div:nth-child(2) {
       min-height: 400px !important;
     }
 
-    .book-page-face > div > div:nth-child(2) > div:nth-child(2) {
+    .book-page-face:not(.book-comic-page) > div > div:nth-child(2) > div:nth-child(2) {
       padding: 12px 10px !important;
+    }
+
+    .book-comic-page > div {
+      padding: 10px 10px 18px !important;
+    }
+
+    .book-comic-page > div > div:first-child {
+      min-height: 400px !important;
+      padding: 12px 10px 22px !important;
     }
 
     .book-bottom-stats {
@@ -537,12 +547,12 @@ const STANDALONE_READER_CSS = `
       width: 100% !important;
     }
 
-    dl {
+    dl:not(.book-comic-stats-list) {
       width: 100% !important;
       max-width: 100% !important;
     }
 
-    dl > div {
+    dl:not(.book-comic-stats-list) > div {
       width: 100% !important;
       white-space: normal !important;
     }
@@ -669,6 +679,7 @@ function buildReaderScript(meta: {
   hasAnyCompact: boolean;
   themeKind: string;
   systemPalette: SystemPalette;
+  comicPalette: ComicPalette;
   skills: Record<string, EmbeddedSkillMeta>;
 }): string {
   return `(function(){
@@ -1073,8 +1084,10 @@ function buildReaderScript(meta: {
     if (!info) return;
 
     var sys = META.systemPalette;
+    var comic = META.comicPalette;
     var isSys = META.themeKind === 'procedural-system';
     var isScroll = META.themeKind === 'procedural-scroll';
+    var isComic = META.themeKind === 'procedural-comic';
 
     if (modalShell) {
       if (isSys && sys) {
@@ -1083,6 +1096,12 @@ function buildReaderScript(meta: {
         modalShell.style.boxShadow = '0 0 32px ' + sys.glowStrong + ', 0 24px 54px rgba(0,0,0,0.9)';
         modalShell.style.borderRadius = '6px';
         modalShell.style.color = sys.softText;
+      } else if (isComic && comic) {
+        modalShell.style.background = comic.paperBg;
+        modalShell.style.border = '3px solid ' + comic.ink;
+        modalShell.style.boxShadow = '8px 8px 0 ' + comic.ink;
+        modalShell.style.borderRadius = '0px';
+        modalShell.style.color = comic.ink;
       } else if (isScroll) {
         modalShell.style.background = 'linear-gradient(180deg, #edeae2 0%, #dfd9cb 100%)';
         modalShell.style.border = '2px solid #967223';
@@ -1104,6 +1123,12 @@ function buildReaderScript(meta: {
         headEl.style.background = 'rgba(8, 22, 42, 0.75)';
         headEl.style.borderBottom = '1px solid ' + sys.borderInner;
         headEl.style.color = sys.bright;
+      } else if (isComic && comic) {
+        headEl.style.backgroundColor = comic.paperBg;
+        headEl.style.backgroundImage = 'radial-gradient(' + comic.benDayDot + ' 1.45px, transparent 1.65px)';
+        headEl.style.backgroundSize = '7px 7px';
+        headEl.style.borderBottom = '2.5px solid ' + comic.ink;
+        headEl.style.color = comic.ink;
       } else if (isScroll) {
         headEl.style.background = 'linear-gradient(180deg, #c79c30 0%, #e7cb65 50%, #b38922 100%)';
         headEl.style.borderBottom = '1px solid #755613';
@@ -1116,16 +1141,63 @@ function buildReaderScript(meta: {
     }
 
     if (modalHeadTitle) {
-      modalHeadTitle.textContent = isSys ? '< DÉTAIL DE COMPÉTENCE >' : (info.sectionTitle || 'Détail de compétence');
-      modalHeadTitle.style.fontFamily = isSys ? "'Chakra Petch', sans-serif" : "'Cinzel', Georgia, serif";
+      if (isComic && comic) {
+        modalHeadTitle.textContent = info.name || 'Compétence';
+        modalHeadTitle.style.fontFamily = "'Bangers', 'Barlow Condensed', sans-serif";
+        modalHeadTitle.style.background = comic.ribbonBg;
+        modalHeadTitle.style.color = comic.ink;
+        modalHeadTitle.style.border = '2.5px solid ' + comic.ink;
+        modalHeadTitle.style.boxShadow = '3px 3px 0 ' + comic.ink;
+        modalHeadTitle.style.padding = '3px 12px';
+        modalHeadTitle.style.transform = 'rotate(-1.2deg)';
+        modalHeadTitle.style.display = 'inline-block';
+      } else {
+        modalHeadTitle.textContent = isSys ? '< DÉTAIL DE COMPÉTENCE >' : (info.sectionTitle || 'Détail de compétence');
+        modalHeadTitle.style.fontFamily = isSys ? "'Chakra Petch', sans-serif" : "'Cinzel', Georgia, serif";
+        modalHeadTitle.style.background = 'transparent';
+        modalHeadTitle.style.border = 'none';
+        modalHeadTitle.style.boxShadow = 'none';
+        modalHeadTitle.style.padding = '0';
+        modalHeadTitle.style.transform = 'none';
+      }
+    }
+
+    if (modalClose) {
+      if (isComic && comic) {
+        modalClose.style.borderRadius = '9999px';
+        modalClose.style.width = '30px';
+        modalClose.style.height = '30px';
+        modalClose.style.background = comic.accentBg;
+        modalClose.style.color = '#ffffff';
+        modalClose.style.border = '2.5px solid ' + comic.ink;
+        modalClose.style.boxShadow = '2px 2px 0 ' + comic.ink;
+      } else {
+        modalClose.style.borderRadius = '4px';
+        modalClose.style.width = '26px';
+        modalClose.style.height = '26px';
+        modalClose.style.background = 'rgba(15, 23, 42, 0.45)';
+        modalClose.style.color = 'inherit';
+        modalClose.style.border = '1px solid rgba(148, 163, 184, 0.35)';
+        modalClose.style.boxShadow = 'none';
+      }
     }
 
     if (modalSectionBadge) {
-      if (isSys && info.sectionTitle && sys) {
+      if ((isSys && info.sectionTitle && sys) || (isComic && info.sectionTitle && comic)) {
         modalSectionBadge.style.display = 'inline-block';
         modalSectionBadge.textContent = info.sectionTitle;
-        modalSectionBadge.style.borderColor = sys.borderInner;
-        modalSectionBadge.style.color = sys.mutedText;
+        if (isComic && comic) {
+          modalSectionBadge.style.borderColor = comic.ink;
+          modalSectionBadge.style.background = comic.ribbonBg;
+          modalSectionBadge.style.color = comic.ink;
+          modalSectionBadge.style.borderWidth = '2px';
+          modalSectionBadge.style.fontFamily = "'Barlow Condensed', sans-serif";
+          modalSectionBadge.style.fontWeight = '800';
+        } else if (sys) {
+          modalSectionBadge.style.borderColor = sys.borderInner;
+          modalSectionBadge.style.background = 'transparent';
+          modalSectionBadge.style.color = sys.mutedText;
+        }
       } else {
         modalSectionBadge.style.display = 'none';
       }
@@ -1137,6 +1209,13 @@ function buildReaderScript(meta: {
         modalFeaturedBadge.style.borderColor = sys.borderOuter;
         modalFeaturedBadge.style.color = sys.bright;
         modalFeaturedBadge.style.background = sys.glow;
+      } else if (isComic && comic) {
+        modalFeaturedBadge.style.borderColor = comic.ink;
+        modalFeaturedBadge.style.borderWidth = '2px';
+        modalFeaturedBadge.style.color = '#ffffff';
+        modalFeaturedBadge.style.background = comic.accentBg;
+        modalFeaturedBadge.style.fontFamily = "'Barlow Condensed', sans-serif";
+        modalFeaturedBadge.style.fontWeight = '800';
       } else {
         modalFeaturedBadge.style.borderColor = 'rgba(133,94,16,0.5)';
         modalFeaturedBadge.style.color = '#5a3f09';
@@ -1146,8 +1225,14 @@ function buildReaderScript(meta: {
 
     if (modalTitle) {
       modalTitle.textContent = isSys ? ('[ ' + (info.name || 'Compétence') + ' ]') : (info.name || 'Compétence');
-      modalTitle.style.fontFamily = isSys ? "'Chakra Petch', sans-serif" : "'Cinzel', Georgia, serif";
-      modalTitle.style.color = isSys && sys ? sys.bright : '#17110b';
+      modalTitle.style.fontFamily = isSys
+        ? "'Chakra Petch', sans-serif"
+        : isComic
+          ? "'Barlow Condensed', sans-serif"
+          : "'Cinzel', Georgia, serif";
+      modalTitle.style.fontStyle = isComic ? 'italic' : 'normal';
+      modalTitle.style.textTransform = isComic ? 'uppercase' : 'none';
+      modalTitle.style.color = isSys && sys ? sys.bright : (isComic && comic ? comic.ink : '#17110b');
       modalTitle.style.textShadow = isSys && sys ? ('0 0 10px ' + sys.glow) : 'none';
     }
 
@@ -1155,7 +1240,8 @@ function buildReaderScript(meta: {
       if (info.shortDescription) {
         modalShort.style.display = 'block';
         modalShort.textContent = info.shortDescription;
-        modalShort.style.color = isSys && sys ? sys.mutedText : '#4d3c28';
+        modalShort.style.color = isSys && sys ? sys.mutedText : (isComic ? '#3c3328' : '#4d3c28');
+        modalShort.style.fontFamily = isComic ? "'Comic Neue', Inter, sans-serif" : "'Inter', sans-serif";
       } else {
         modalShort.style.display = 'none';
       }
@@ -1167,10 +1253,25 @@ function buildReaderScript(meta: {
         modalDesc.style.background = sys.cardBg;
         modalDesc.style.border = '1px solid ' + sys.borderInner;
         modalDesc.style.color = sys.softText;
+        modalDesc.style.boxShadow = 'none';
+        modalDesc.style.borderRadius = '6px';
+        modalDesc.style.fontFamily = "'Inter', sans-serif";
+      } else if (isComic && comic) {
+        modalDesc.style.background = comic.cardBg;
+        modalDesc.style.border = '2px solid ' + comic.ink;
+        modalDesc.style.color = comic.ink;
+        modalDesc.style.boxShadow = '3px 3px 0 ' + comic.ink;
+        modalDesc.style.borderRadius = '0px';
+        modalDesc.style.fontFamily = "'Comic Neue', Inter, sans-serif";
+        modalDesc.style.fontWeight = '700';
       } else {
         modalDesc.style.background = 'rgba(255, 250, 238, 0.45)';
         modalDesc.style.border = '1px solid rgba(107, 84, 52, 0.35)';
         modalDesc.style.color = '#221912';
+        modalDesc.style.boxShadow = 'none';
+        modalDesc.style.borderRadius = '6px';
+        modalDesc.style.fontFamily = "'Inter', sans-serif";
+        modalDesc.style.fontWeight = '400';
       }
     }
 
@@ -1180,9 +1281,17 @@ function buildReaderScript(meta: {
         modalIconBox.style.border = '2px solid ' + sys.borderOuter;
         modalIconBox.style.background = sys.iconInnerBg;
         modalIconBox.style.boxShadow = '0 0 12px ' + sys.glow;
+        modalIconBox.style.borderRadius = '5px';
+      } else if (isComic && comic) {
+        modalIconBox.style.border = '3px solid ' + comic.ink;
+        modalIconBox.style.background = comic.cardBg;
+        modalIconBox.style.boxShadow = '4px 4px 0 ' + comic.ink;
+        modalIconBox.style.borderRadius = '0px';
       } else {
         modalIconBox.style.border = '2px solid #594322';
         modalIconBox.style.background = '#1f1915';
+        modalIconBox.style.boxShadow = 'none';
+        modalIconBox.style.borderRadius = '5px';
       }
       var imgEl = articleEl ? articleEl.querySelector('img') : null;
       if (imgEl && imgEl.getAttribute('src')) {
@@ -1350,6 +1459,7 @@ export async function buildInteractiveBookHtml(
   const themeDef = getThemeDefinition(sheet);
   const isVerticalSystem = themeDef.kind === 'procedural-system';
   const systemPalette = getSystemPalette(sheet.runeAccent ?? 'cyan');
+  const comicPalette = getComicPalette(sheet.runeAccent ?? 'crimson');
   const skillsMap: Record<string, EmbeddedSkillMeta> = {};
   for (const sec of sheet.sections) {
     const secTitle = sec.title.trim().replace(/\s*:+\s*$/, '');
@@ -1371,9 +1481,11 @@ export async function buildInteractiveBookHtml(
       ? 'parchemin'
       : sheet.theme === 'system'
         ? 'systeme'
-        : sheet.theme === 'custom'
-          ? 'fiche'
-          : 'grimoire';
+        : sheet.theme === 'comic'
+          ? 'comic'
+          : sheet.theme === 'custom'
+            ? 'fiche'
+            : 'grimoire';
   const filename = `${prefix}-${buildSheetFileSlug(sheet)}.html`;
 
   const html = `<!doctype html>
@@ -1384,7 +1496,7 @@ export async function buildInteractiveBookHtml(
   <title>${escapeHtml(titleText)} — Livre Interactif</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@400;600;700&family=Inter:wght@400;500;600&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@400;600;700&family=Comic+Neue:wght@400;700&family=Inter:wght@400;500;600&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" crossorigin="anonymous" />
   <style>
 ${appCss}
 ${STANDALONE_READER_CSS}
@@ -1462,6 +1574,7 @@ ${buildReaderScript({
   hasAnyCompact,
   themeKind: themeDef.kind,
   systemPalette,
+  comicPalette,
   skills: skillsMap,
 })}
   </script>

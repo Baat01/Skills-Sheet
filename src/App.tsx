@@ -79,7 +79,8 @@ function App() {
   const isProceduralTheme =
     themeDef.kind === 'procedural-grimoire' ||
     themeDef.kind === 'procedural-scroll' ||
-    themeDef.kind === 'procedural-system';
+    themeDef.kind === 'procedural-system' ||
+    themeDef.kind === 'procedural-comic';
   const activeThemeVersion = sheet.themeVersion ?? 'v2';
 
   // Suivi responsive desktop / mobile (< 900px = 1 page, < 768px = barre mobile rapide)

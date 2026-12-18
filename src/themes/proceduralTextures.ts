@@ -3,6 +3,7 @@ export interface ProceduralTextures {
   leatherTexture: string;
   washiTexture: string;
   goldSilkTexture: string;
+  comicPaperTexture: string;
 }
 
 const SIZE = 256;
@@ -12,6 +13,7 @@ const EMPTY_TEXTURES: ProceduralTextures = {
   leatherTexture: '',
   washiTexture: '',
   goldSilkTexture: '',
+  comicPaperTexture: '',
 };
 
 let cachedTextures: ProceduralTextures | null = null;
@@ -483,8 +485,71 @@ function generateGoldSilkTexture(): string {
   return canvasToCssUrl(canvas);
 }
 
+function generateComicPaperTexture(): string {
+  const canvas = createTileCanvas();
+  if (!canvas) return '';
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  // Grain de papier BD mat imprimé très subtil (aucune tache vieillie type parchemin)
+  const low = buildPeriodicLattice(6, 6113);
+  const fine = buildPeriodicLattice(48, 6247);
+
+  const img = ctx.createImageData(SIZE, SIZE);
+  const data = img.data;
+
+  for (let y = 0; y < SIZE; y += 1) {
+    for (let x = 0; x < SIZE; x += 1) {
+      const idx = (y * SIZE + x) * 4;
+      const v =
+        samplePeriodicNoise(x, y, 6, low) * 0.35 +
+        samplePeriodicNoise(x, y, 48, fine) * 0.65;
+
+      if (v > 0.5) {
+        data[idx] = 255;
+        data[idx + 1] = 253;
+        data[idx + 2] = 246;
+        data[idx + 3] = Math.round((v - 0.5) * 2 * 14);
+      } else {
+        data[idx] = 176;
+        data[idx + 1] = 160;
+        data[idx + 2] = 128;
+        data[idx + 3] = Math.round((0.5 - v) * 2 * 12);
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Micro-fibres de papier imprimé à très faible contraste
+  const rand = mulberry32(6379);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 110; i += 1) {
+    const x0 = rand() * SIZE;
+    const y0 = rand() * SIZE;
+    const angle = rand() * Math.PI * 2;
+    const len = 3 + rand() * 8;
+    const x1 = x0 + Math.cos(angle) * len;
+    const y1 = y0 + Math.sin(angle) * len;
+
+    ctx.strokeStyle =
+      rand() > 0.45
+        ? `rgba(255, 254, 249, ${(0.07 + rand() * 0.06).toFixed(3)})`
+        : `rgba(155, 138, 108, ${(0.025 + rand() * 0.03).toFixed(3)})`;
+    ctx.lineWidth = 0.45 + rand() * 0.45;
+
+    drawWrapped((ox, oy) => {
+      ctx.beginPath();
+      ctx.moveTo(x0 + ox, y0 + oy);
+      ctx.lineTo(x1 + ox, y1 + oy);
+      ctx.stroke();
+    });
+  }
+
+  return canvasToCssUrl(canvas);
+}
+
 /**
- * Retourne les 4 textures organiques PNG DataURL sans raccord, générées
+ * Retourne les textures organiques PNG DataURL sans raccord, générées
  * une unique fois par session en mémoire (100 % compatibles html-to-image).
  */
 export function getProceduralTextures(): ProceduralTextures {
@@ -500,6 +565,7 @@ export function getProceduralTextures(): ProceduralTextures {
     leatherTexture: generateLeatherTexture(),
     washiTexture: generateWashiTexture(),
     goldSilkTexture: generateGoldSilkTexture(),
+    comicPaperTexture: generateComicPaperTexture(),
   };
   return cachedTextures;
 }

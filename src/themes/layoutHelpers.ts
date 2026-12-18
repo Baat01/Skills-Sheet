@@ -161,7 +161,10 @@ export function splitSectionsForDoublePage(sections: Section[]): {
  */
 export function isDoublePageTheme(sheet: CharacterSheet): boolean {
   const themeDef = getThemeDefinition(sheet);
-  if (themeDef.kind === 'procedural-grimoire') {
+  if (
+    themeDef.kind === 'procedural-grimoire' ||
+    themeDef.kind === 'procedural-comic'
+  ) {
     return true;
   }
   if (themeDef.kind === 'asset-sliced') {

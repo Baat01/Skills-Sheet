@@ -45,6 +45,7 @@ const VALID_THEMES: readonly SheetTheme[] = [
   'grimoire',
   'scroll',
   'system',
+  'comic',
   'custom',
 ];
 const VALID_DENSITIES: readonly LayoutDensity[] = [
@@ -247,7 +248,7 @@ export function validateCharacterSheetJson(raw: unknown): JsonImportResult {
     return {
       ok: false,
       error:
-        'Champ invalide : "theme" doit être "grimoire", "scroll", "system" ou "custom".',
+        'Champ invalide : "theme" doit être "grimoire", "scroll", "system", "comic" ou "custom".',
     };
   }
 
@@ -960,18 +961,26 @@ export const useSheetStore = create<SheetStore>()(
             ? 'procedural-scroll'
             : theme === 'system'
               ? 'procedural-system'
-              : theme === 'custom'
-                ? 'asset-custom'
-                : 'procedural-grimoire');
+              : theme === 'comic'
+                ? 'procedural-comic'
+                : theme === 'custom'
+                  ? 'asset-custom'
+                  : 'procedural-grimoire');
 
         const active = selectActiveSheet(get());
         const shouldSetCyanDefault =
           theme === 'system' && active.theme !== 'system';
+        const shouldSetCrimsonDefault =
+          theme === 'comic' && active.theme !== 'comic';
 
         get().updateSheetMeta({
           theme,
           themeId: resolvedThemeId,
-          ...(shouldSetCyanDefault ? { runeAccent: 'cyan' } : {}),
+          ...(shouldSetCyanDefault
+            ? { runeAccent: 'cyan' }
+            : shouldSetCrimsonDefault
+              ? { runeAccent: 'crimson' }
+              : {}),
         });
       },
 

@@ -1283,7 +1283,14 @@ export function AiIconModal({
     }
   };
 
-  const previewVariant = sheetTheme === 'scroll' ? 'scroll' : 'grimoire';
+  const previewVariant =
+    sheetTheme === 'scroll'
+      ? 'scroll'
+      : sheetTheme === 'system'
+        ? 'system'
+        : sheetTheme === 'comic'
+          ? 'comic'
+          : 'grimoire';
 
   const renderProviderButton = (providerId: AiProviderId) => {
     const meta = PROVIDER_DISPLAY_META[providerId];

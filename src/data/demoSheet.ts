@@ -282,10 +282,15 @@ export function createBlankSheet(
     themeId:
       theme === 'scroll'
         ? 'procedural-scroll'
-        : theme === 'custom'
-          ? 'asset-custom'
-          : 'procedural-grimoire',
-    runeAccent: 'violet',
+        : theme === 'system'
+          ? 'procedural-system'
+          : theme === 'comic'
+            ? 'procedural-comic'
+            : theme === 'custom'
+              ? 'asset-custom'
+              : 'procedural-grimoire',
+    runeAccent:
+      theme === 'system' ? 'cyan' : theme === 'comic' ? 'crimson' : 'violet',
     layoutDensity: 'comfortable',
     statsPlacement: theme === 'scroll' ? 'bottom' : 'right',
     statsTitle: 'STATISTIQUES :',

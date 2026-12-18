@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ComicPageSurface } from '../../themes/ComicTheme';
 import { GrimoirePageSurface } from '../../themes/GrimoireTheme';
 import {
   distributeSheetByPages,
@@ -70,7 +71,9 @@ export function SheetCanvas({
 
   const distributed = useMemo(() => distributeSheetByPages(sheet), [sheet]);
   const themeDef = useMemo(() => getThemeDefinition(sheet), [sheet]);
-  const isGrimoire3DEligible = themeDef.kind === 'procedural-grimoire';
+  const isComicTheme = themeDef.kind === 'procedural-comic';
+  const isDoublePage3DEligible =
+    themeDef.kind === 'procedural-grimoire' || isComicTheme;
 
   const isDoublePageView = distributed.isDoublePage && !isMobileViewport;
   const totalPages = distributed.pages.length;
@@ -235,9 +238,9 @@ export function SheetCanvas({
     onEffectiveZoomChange?.(effectiveZoom);
   }, [effectiveZoom, onEffectiveZoomChange]);
 
-  // Mesure exacte de la boîte double-page pour l'overlay 3D du Grimoire
+  // Mesure exacte de la boîte double-page pour l'overlay 3D (Grimoire / BD)
   useLayoutEffect(() => {
-    if (!pageTurn || !isDoublePageView || !isGrimoire3DEligible) {
+    if (!pageTurn || !isDoublePageView || !isDoublePage3DEligible) {
       setFlipBox(null);
       return;
     }
@@ -262,7 +265,7 @@ export function SheetCanvas({
       width: pagesRect.width / scale,
       height: pagesRect.height / scale,
     });
-  }, [pageTurn, isDoublePageView, isGrimoire3DEligible, effectiveZoom]);
+  }, [pageTurn, isDoublePageView, isDoublePage3DEligible, effectiveZoom]);
 
   const goToView = useCallback(
     (targetView: number) => {
@@ -280,9 +283,9 @@ export function SheetCanvas({
   const scaledWidth = Math.ceil(naturalSize.width * effectiveZoom);
   const scaledHeight = Math.ceil(naturalSize.height * effectiveZoom);
 
-  // Calcul des faces recto / verso pour l'animation 3D double-page Grimoire
+  // Calcul des faces recto / verso pour l'animation 3D double-page (Grimoire / BD)
   const renderGrimoireFlipOverlay = () => {
-    if (!pageTurn || !flipBox || !isDoublePageView || !isGrimoire3DEligible) {
+    if (!pageTurn || !flipBox || !isDoublePageView || !isDoublePage3DEligible) {
       return null;
     }
 
@@ -302,6 +305,38 @@ export function SheetCanvas({
 
     const frontIsBlank = frontPageIdx >= totalPages;
     const backIsBlank = backPageIdx >= totalPages;
+
+    const frontSurfaceProps = {
+      sheet,
+      pageIndex: frontPageIdx,
+      side: frontSide,
+      sections: frontIsBlank
+        ? []
+        : (distributed.sectionsByPage[frontPageIdx] ?? []),
+      showStats:
+        !frontIsBlank &&
+        sheet.statsPlacement !== 'bottom' &&
+        distributed.statsPageIndex === frontPageIdx &&
+        sheet.stats.length > 0,
+      pageTitle: distributed.pages[frontPageIdx]?.title,
+      isBlankTrailingPage: frontIsBlank,
+    };
+
+    const backSurfaceProps = {
+      sheet,
+      pageIndex: backPageIdx,
+      side: backSide,
+      sections: backIsBlank
+        ? []
+        : (distributed.sectionsByPage[backPageIdx] ?? []),
+      showStats:
+        !backIsBlank &&
+        sheet.statsPlacement !== 'bottom' &&
+        distributed.statsPageIndex === backPageIdx &&
+        sheet.stats.length > 0,
+      pageTitle: distributed.pages[backPageIdx]?.title,
+      isBlankTrailingPage: backIsBlank,
+    };
 
     return (
       <div
@@ -325,42 +360,20 @@ export function SheetCanvas({
           ].join(' ')}
         >
           <div className="book-flip-face">
-            <GrimoirePageSurface
-              sheet={sheet}
-              pageIndex={frontPageIdx}
-              side={frontSide}
-              sections={
-                frontIsBlank ? [] : (distributed.sectionsByPage[frontPageIdx] ?? [])
-              }
-              showStats={
-                !frontIsBlank &&
-                sheet.statsPlacement !== 'bottom' &&
-                distributed.statsPageIndex === frontPageIdx &&
-                sheet.stats.length > 0
-              }
-              pageTitle={distributed.pages[frontPageIdx]?.title}
-              isBlankTrailingPage={frontIsBlank}
-            />
+            {isComicTheme ? (
+              <ComicPageSurface {...frontSurfaceProps} />
+            ) : (
+              <GrimoirePageSurface {...frontSurfaceProps} />
+            )}
             <div className="book-flip-spine-shadow" />
           </div>
 
           <div className="book-flip-face book-flip-face-back">
-            <GrimoirePageSurface
-              sheet={sheet}
-              pageIndex={backPageIdx}
-              side={backSide}
-              sections={
-                backIsBlank ? [] : (distributed.sectionsByPage[backPageIdx] ?? [])
-              }
-              showStats={
-                !backIsBlank &&
-                sheet.statsPlacement !== 'bottom' &&
-                distributed.statsPageIndex === backPageIdx &&
-                sheet.stats.length > 0
-              }
-              pageTitle={distributed.pages[backPageIdx]?.title}
-              isBlankTrailingPage={backIsBlank}
-            />
+            {isComicTheme ? (
+              <ComicPageSurface {...backSurfaceProps} />
+            ) : (
+              <GrimoirePageSurface {...backSurfaceProps} />
+            )}
             <div className="book-flip-spine-shadow" />
           </div>
         </div>
@@ -369,7 +382,7 @@ export function SheetCanvas({
   };
 
   const singleTurnAnimClass =
-    pageTurn && (!isDoublePageView || !isGrimoire3DEligible)
+    pageTurn && (!isDoublePageView || !isDoublePage3DEligible)
       ? pageTurn.direction === 'next'
         ? 'book-single-turn-next'
         : 'book-single-turn-prev'

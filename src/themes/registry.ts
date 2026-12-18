@@ -9,6 +9,7 @@ export type ThemeEngineKind =
   | 'procedural-grimoire'
   | 'procedural-scroll'
   | 'procedural-system'
+  | 'procedural-comic'
   | 'asset-sliced'
   | 'asset-custom';
 
@@ -44,6 +45,7 @@ export const DEFAULT_THEME_ID_BY_BASE: Record<SheetTheme, string> = {
   grimoire: 'procedural-grimoire',
   scroll: 'procedural-scroll',
   system: 'procedural-system',
+  comic: 'procedural-comic',
   custom: 'asset-custom',
 };
 
@@ -76,6 +78,16 @@ export const THEME_REGISTRY: readonly ThemeDefinition[] = [
     baseTheme: 'system',
     kind: 'procedural-system',
     cardVariant: 'system',
+    supportsRuneAccent: true,
+  },
+  {
+    id: 'procedural-comic',
+    name: 'BD / Comics',
+    description:
+      'Double page bande dessinée à cases encrées, trames Ben-Day, rubans inclinés et badges d’action.',
+    baseTheme: 'comic',
+    kind: 'procedural-comic',
+    cardVariant: 'comic',
     supportsRuneAccent: true,
   },
   {

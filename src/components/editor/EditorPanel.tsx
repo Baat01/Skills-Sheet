@@ -22,6 +22,7 @@ import {
   HardDrive,
   Layers,
   Loader2,
+  MessageSquare,
   Monitor,
   Package,
   PanelLeftClose,
@@ -462,6 +463,8 @@ export function EditorPanel({
                 <ScrollText className="w-4 h-4 text-amber-400" />
               ) : sheet.theme === 'system' ? (
                 <Monitor className="w-4 h-4 text-sky-400" />
+              ) : sheet.theme === 'comic' ? (
+                <MessageSquare className="w-4 h-4 text-yellow-400" />
               ) : (
                 <BookOpen className="w-4 h-4 text-purple-400" />
               )}
